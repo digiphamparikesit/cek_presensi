@@ -6,7 +6,7 @@
 // modul ini menambahkan sendiri elemen dan gayanya ke .menu-utama.
 // ============================================================
 
-import { supabase, sesi } from '../core/supabase.js';
+import { supabase, sesi, keluar } from '../core/supabase.js';
 
 const BATAS_MB = 500;                 // paket Free Supabase. Ubah bila paket berubah.
 const MB = 1024 * 1024;
@@ -29,8 +29,16 @@ const CSS = `
   border-radius: 999px; background: #334155; overflow: hidden;
 }
 .kapasitas-isi { display: block; height: 100%; border-radius: 999px; }
+.tombol-keluar {
+  align-self: center; margin-left: 12px; padding: 5px 12px;
+  border: 1px solid #475569; border-radius: 6px; background: transparent;
+  font: inherit; font-size: 12px; font-weight: 600; color: #cbd5e1; cursor: pointer;
+}
+.tombol-keluar:hover:not(:disabled) { background: #7f1d1d; border-color: #b91c1c; color: #fff; }
+.tombol-keluar:disabled { opacity: 0.5; cursor: wait; }
 @media (max-width: 768px) {
   .kapasitas { margin-left: 0; width: 100%; padding: 4px 0 8px; flex-wrap: wrap; white-space: normal; }
+  .tombol-keluar { margin: 0 0 8px; }
 }
 `;
 
@@ -71,11 +79,28 @@ function tampil(el, d) {
     'Angka bisa sedikit berbeda dengan dasbor Supabase, dan tidak langsung turun setelah data dihapus.';
 }
 
+function pasangTombolKeluar(sesiAktif) {
+  const nav = document.querySelector('.menu-utama');
+  if (!nav || nav.querySelector('.tombol-keluar')) return;
+  const tombol = document.createElement('button');
+  tombol.type = 'button';
+  tombol.className = 'tombol-keluar';
+  tombol.textContent = 'Keluar';
+  tombol.title = `Masuk sebagai ${sesiAktif.user?.email ?? 'admin'}`;
+  tombol.addEventListener('click', async () => {
+    tombol.disabled = true;
+    await keluar();                      // hapus sesi lalu pindah ke login.html
+  });
+  nav.appendChild(tombol);
+}
+
 async function init() {
-  if (!(await sesi())) return;          // belum login: tidak menampilkan apa pun
+  const sesiAktif = await sesi();
+  if (!sesiAktif) return;               // belum login: tidak menampilkan apa pun
   pasangGaya();
   const el = buatElemen();
   if (!el) return;
+  pasangTombolKeluar(sesiAktif);
 
   try {
     const { data, error } = await supabase.rpc('ukuran_database');
