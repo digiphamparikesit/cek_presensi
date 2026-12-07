@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Input Data Kehadiran</title>
+  <link rel="stylesheet" href="../assets/css/input.css">
+</head>
+<body>
+
+  <nav class="menu-utama" aria-label="Menu utama">
+    <span class="merek">Analisa Kehadiran</span>
+    <a href="dashboard.html">Dashboard</a>
+    <a href="perbandingan.html">Perbandingan</a>
+    <a href="input.html" aria-current="page">Input data</a>
+  </nav>
+
+  <header class="topbar">
+    <div>
+      <h1>Input data kehadiran</h1>
+      <p class="sub">Tempel isi Excel PRAKTIS dan PRESENSI, periksa, lalu simpan.</p>
+    </div>
+    <a class="btn btn-ghost" href="perbandingan.html">Buka perbandingan</a>
+  </header>
+
+  <main class="halaman">
+
+    <section class="tersimpan" id="tersimpan" aria-live="polite"></section>
+
+    <!-- Langkah 1 -->
+    <section class="langkah">
+      <h2><span class="no">1</span>Tempel data dari Excel</h2>
+      <p class="petunjuk">
+        Buka file gabungan di Excel, tekan <kbd>Ctrl</kbd>+<kbd>A</kbd> lalu <kbd>Ctrl</kbd>+<kbd>C</kbd>
+        (baris judul ikut tersalin). Klik kotak di bawah, lalu tekan <kbd>Ctrl</kbd>+<kbd>V</kbd>.
+        PRESENSI harus sudah berisi NIP.
+      </p>
+
+      <div class="dua-kolom">
+        <div class="kotak">
+          <label for="txtPraktis">PRAKTIS_gabungan.xlsx</label>
+          <textarea id="txtPraktis" spellcheck="false" wrap="off"
+                    placeholder="Tempel isi PRAKTIS di sini"></textarea>
+          <div class="kotak-info">
+            <span id="cntPraktis">Belum ada data</span>
+            <button type="button" class="link-btn" id="btnKosongPraktis">Kosongkan</button>
+          </div>
+        </div>
+
+        <div class="kotak">
+          <label for="txtPresensi">PRESENSI_gabungan.xlsx</label>
+          <textarea id="txtPresensi" spellcheck="false" wrap="off"
+                    placeholder="Tempel isi PRESENSI di sini"></textarea>
+          <div class="kotak-info">
+            <span id="cntPresensi">Belum ada data</span>
+            <button type="button" class="link-btn" id="btnKosongPresensi">Kosongkan</button>
+          </div>
+        </div>
+      </div>
+
+      <label class="opsi">
+        <input type="checkbox" id="chkNip">
+        Isi NIP PRESENSI otomatis dari nama bila cocok persis dengan satu pegawai di PRAKTIS
+      </label>
+    </section>
+
+    <!-- Langkah 2 -->
+    <section class="langkah">
+      <h2><span class="no">2</span>Periksa</h2>
+      <button type="button" class="btn btn-primary" id="btnProses">Proses dan periksa</button>
+      <div id="hasil" class="hasil" aria-live="polite"></div>
+    </section>
+
+    <!-- Langkah 3 -->
+    <section class="langkah">
+      <h2><span class="no">3</span>Simpan</h2>
+      <p class="petunjuk">
+        Data disimpan per bulan di database Supabase. Menempel bulan baru menambah data,
+        menempel bulan yang sama menimpa data bulan itu. Override manual admin tidak terhapus.
+      </p>
+      <div class="aksi">
+        <button type="button" class="btn btn-primary" id="btnSimpan" disabled>Simpan dan buka perbandingan</button>
+        <button type="button" class="btn btn-danger" id="btnHapus">Hapus semua data tersimpan</button>
+      </div>
+      <p class="pesan-simpan" id="pesanSimpan" role="alert" hidden></p>
+    </section>
+
+  </main>
+
+  <script type="module" src="../js/ui/inputUI.js"></script>
+  <script type="module" src="../js/ui/kapasitasUI.js"></script>
+</body>
+</html>
