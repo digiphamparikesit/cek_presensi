@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Perbandingan Kehadiran</title>
+  <link rel="stylesheet" href="../assets/css/perbandingan.css">
+</head>
+<body>
+
+  <nav class="menu-utama" aria-label="Menu utama">
+    <span class="merek">Analisa Kehadiran</span>
+    <a href="dashboard.html">Dashboard</a>
+    <a href="perbandingan.html" aria-current="page">Perbandingan</a>
+    <a href="input.html">Input data</a>
+  </nav>
+
+  <!-- HEADER: info pegawai -->
+  <div class="header-info" id="headerInfo"></div>
+
+  <!-- SELECTOR PERIODE + PEGAWAI -->
+  <div class="pegawai-selector">
+    <label for="selectPeriode" id="labelPeriode" hidden>Periode:</label>
+    <select id="selectPeriode" hidden></select>
+
+    <label for="selectPegawai">👤 Pilih Pegawai:</label>
+    <button class="nav-btn" id="btnPrev" title="Pegawai sebelumnya (←)">‹</button>
+    <input type="text" id="searchPegawai"
+           placeholder="Cari nama / NIP..."
+           autocomplete="off">
+    <select id="selectPegawai"></select>
+    <button class="nav-btn" id="btnNext" title="Pegawai berikutnya (→)">›</button>
+    <span class="pegawai-info" id="pegawaiInfo"></span>
+    <span class="mode-badge" id="modeBadge"></span>
+  </div>
+
+  <!-- Filter bar -->
+  <div class="filter-bar">
+    <button class="chip active" data-filter="all">Semua</button>
+    <button class="chip" data-filter="konflik">⚠️ Hanya Konflik</button>
+    <button class="chip" data-filter="non-hadir">Non-Hadir</button>
+    <input type="text" id="searchInput" placeholder="Cari tanggal (mis. 02, 2026-11-15)...">
+    <div class="spacer"></div>
+    <a class="link-input" href="input.html">Input data</a>
+    <button class="reset-btn" id="resetOverride" disabled>↺ Reset Override</button>
+    <button class="admin-toggle" id="adminToggle">🔒 Mode Admin: OFF</button>
+  </div>
+
+  <!-- Legend -->
+  <div class="legend">
+    <span><span class="swatch" style="background:#d1fae5;border-color:#10b981"></span>Dipilih</span>
+    <span><span class="swatch" style="background:#fee2e2;border-color:#ef4444"></span>Tidak Dipilih</span>
+    <span><span class="swatch" style="background:#f3f4f6;border-color:#94a3b8"></span>Kosong</span>
+    <span><span class="swatch" style="background:#dbeafe;border-color:#3b82f6"></span>Override Manual</span>
+    <span><span class="swatch" style="background:#ede9fe;border-color:#8b5cf6"></span>No Record</span>
+    <span><span class="swatch" style="background:#f59e0b"></span>Baris berisi konflik</span>
+  </div>
+
+  <!-- Summary -->
+  <div class="summary" id="summary"></div>
+
+  <!-- Tabel -->
+  <div class="table-wrap">
+    <table class="perbandingan">
+      <thead>
+        <tr class="group">
+          <th rowspan="2">Tgl</th>
+          <th rowspan="2">Shift</th>
+          <th colspan="2" class="kolom-praktis">PRAKTIS</th>
+          <th colspan="2" class="kolom-presensi">PRESENSI</th>
+          <th colspan="2" class="kolom-dipilih">DIPILIH</th>
+          <th rowspan="2">Status</th>
+          <th rowspan="2">Pot.</th>
+          <th rowspan="2">Konflik</th>
+        </tr>
+        <tr class="group">
+          <th class="kolom-praktis">Masuk</th>
+          <th class="kolom-praktis">Keluar</th>
+          <th class="kolom-presensi">Masuk</th>
+          <th class="kolom-presensi">Keluar</th>
+          <th class="kolom-dipilih">Masuk</th>
+          <th class="kolom-dipilih">Keluar</th>
+        </tr>
+      </thead>
+      <tbody id="tabelBody"></tbody>
+    </table>
+  </div>
+
+  <div class="info-audit" id="auditInfo"></div>
+
+  <script type="module" src="../js/ui/perbandinganUI.js"></script>
+  <script type="module" src="../js/ui/kapasitasUI.js"></script>
+</body>
+</html>
