@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard Kehadiran</title>
+  <link rel="stylesheet" href="../assets/css/dashboard.css">
+</head>
+<body>
+
+  <nav class="menu-utama" aria-label="Menu utama">
+    <span class="merek">Analisa Kehadiran</span>
+    <a href="dashboard.html" aria-current="page">Dashboard</a>
+    <a href="perbandingan.html">Perbandingan</a>
+    <a href="input.html">Input data</a>
+  </nav>
+
+  <header class="topbar">
+    <h1>Dashboard kehadiran</h1>
+    <p class="sub" id="subJudul">Ringkasan seluruh pegawai per bulan. Klik satu baris untuk membuka perbandingannya.</p>
+  </header>
+
+  <section class="filter" aria-label="Filter data">
+    <div class="isian">
+      <label for="selTahun">Tahun</label>
+      <select id="selTahun"></select>
+    </div>
+    <div class="isian">
+      <label for="selBulan">Bulan</label>
+      <select id="selBulan"></select>
+    </div>
+    <div class="isian">
+      <label for="selUnor">UNOR</label>
+      <select id="selUnor"></select>
+    </div>
+    <div class="isian isian-cari">
+      <label for="txtCari">Cari nama atau NIP</label>
+      <input type="search" id="txtCari" placeholder="Ketik nama atau NIP..." autocomplete="off" spellcheck="false">
+    </div>
+    <button type="button" class="btn" id="btnReset">Atur ulang</button>
+    <button type="button" class="btn" id="btnExcel">⬇ Unduh Excel</button>
+  </section>
+
+  <p class="info" id="info" aria-live="polite"></p>
+  <p class="pesan" id="pesan" role="alert" hidden></p>
+
+  <main class="isi">
+    <div class="kosong" id="kosong" hidden>
+      <strong>Belum ada data tersimpan.</strong>
+      <p>Tempel data PRAKTIS dan PRESENSI di halaman <a href="input.html">Input data</a>,
+         lalu kembali ke dashboard ini.</p>
+    </div>
+
+    <div class="tabel-wrap" id="tabelWrap">
+      <table class="dash">
+        <caption class="sr-only">Ringkasan kehadiran per pegawai</caption>
+        <thead><tr id="barisJudul"></tr></thead>
+        <tbody id="tbody"></tbody>
+        <tfoot id="tfoot"></tfoot>
+      </table>
+    </div>
+  </main>
+
+  <script type="module" src="../js/ui/dashboardUI.js"></script>
+  <script type="module" src="../js/ui/kapasitasUI.js"></script>
+</body>
+</html>
