@@ -1,0 +1,281 @@
+// ============================================================
+// js/ui/inputUI.js   (Modul 6b, diperbarui di Modul 10a)
+// Halaman input data: tempel Excel -> periksa -> simpan per bulan.
+// Penyimpanan lewat js/core/penyimpanan.js (bulan baru ditambah, bulan yang
+// sama ditimpa).
+// ============================================================
+
+import { prosesTempelan } from '../core/parsePaste.js';
+import {
+  daftarPeriode,
+  simpanPeriode,
+  hapusPeriode,
+  hapusSemua,
+  migrasiLama,
+  namaPeriode,
+} from '../core/penyimpanan.js';
+import { wajibLogin } from '../core/supabase.js';
+
+const $ = id => document.getElementById(id);
+
+// Hasil pemeriksaan terakhir. Null bila tempelan belum diperiksa
+// atau sudah berubah sesudah diperiksa.
+let hasilTerakhir = null;
+let adaHasilTampil = false;
+
+// ------------------------------------------------------------
+// Pembantu
+// ------------------------------------------------------------
+function esc(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function angka(n) {
+  return Number(n).toLocaleString('id-ID');
+}
+
+function hitungBaris(teks) {
+  return teks.split(/\r?\n/).filter(l => l.trim() !== '').length;
+}
+
+function waktuPendek(iso) {
+  const t = new Date(iso);
+  if (isNaN(t)) return '-';
+  return t.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+// ------------------------------------------------------------
+// Data yang sudah tersimpan (per bulan)
+// ------------------------------------------------------------
+async function renderTersimpan() {
+  const el = $('tersimpan');
+  const daftar = await daftarPeriode();
+  $('btnHapus').disabled = daftar.length === 0;
+
+  if (!daftar.length) {
+    el.className = 'tersimpan kosong';
+    el.innerHTML = '<strong>Belum ada data tersimpan.</strong> ' +
+      'Halaman perbandingan masih memakai data DEMO.';
+    return;
+  }
+
+  const baris = daftar.map(m => `<tr>
+    <td>${esc(namaPeriode(m.periode))}</td>
+    <td class="num">${angka(m.pegawai)}</td>
+    <td class="num">${angka(m.baris)}</td>
+    <td>${esc(m.tanggalTarik ?? '-')}</td>
+    <td>${esc(waktuPendek(m.disimpanPada))}</td>
+    <td><button type="button" class="btn btn-kecil btn-danger" data-hapus="${esc(m.periode)}">Hapus</button></td>
+  </tr>`).join('');
+
+  el.className = 'tersimpan';
+  el.innerHTML = `<strong>Data tersimpan: ${angka(daftar.length)} bulan.</strong>
+    <div class="tabel-wrap tabel-periode">
+      <table class="tabel-pegawai">
+        <thead><tr><th>Bulan</th><th class="num">Pegawai</th><th class="num">Baris</th>
+          <th>Data sampai</th><th>Disimpan</th><th></th></tr></thead>
+        <tbody>${baris}</tbody>
+      </table>
+    </div>`;
+}
+
+// ------------------------------------------------------------
+// Pencacah baris + tanda kedaluwarsa
+// ------------------------------------------------------------
+function perbaruiCacah() {
+  const p = hitungBaris($('txtPraktis').value);
+  const r = hitungBaris($('txtPresensi').value);
+  $('cntPraktis').textContent = p ? `${angka(p)} baris tertempel (termasuk judul)` : 'Belum ada data';
+  $('cntPresensi').textContent = r ? `${angka(r)} baris tertempel (termasuk judul)` : 'Belum ada data';
+}
+
+function tempelanBerubah() {
+  perbaruiCacah();
+  hasilTerakhir = null;
+  $('btnSimpan').disabled = true;
+  $('pesanSimpan').hidden = true;
+  if (adaHasilTampil) {
+    adaHasilTampil = false;
+    $('hasil').innerHTML =
+      '<div class="banner banner-lama">Tempelan berubah. Klik Proses dan periksa lagi sebelum menyimpan.</div>';
+  }
+}
+
+// ------------------------------------------------------------
+// Tampilan hasil pemeriksaan
+// ------------------------------------------------------------
+function renderMasalah(m) {
+  const jenis = m.tingkat === 'error' ? 'Perbaiki' : 'Periksa';
+  let contoh = '';
+  if (m.contoh.length) {
+    const lain = m.jumlah > m.contoh.length ? ` dan ${angka(m.jumlah - m.contoh.length)} lainnya` : '';
+    contoh = `<div class="contoh">Contoh: ${m.contoh.map(esc).join('; ')}${lain}</div>`;
+  }
+  const jml = m.jumlah > 1 ? `<span class="jml">${angka(m.jumlah)} kali</span>` : '';
+  return `<li class="masalah masalah-${m.tingkat}">
+    <span class="jenis">${jenis}</span>${esc(m.pesan)}${jml}${contoh}
+  </li>`;
+}
+
+function renderRincianPegawai(h) {
+  if (!h.perPegawai.length) return '';
+  const baris = h.perPegawai.map(x => {
+    const cek = x.adaPraktis !== x.baris || x.adaPresensi !== x.baris;
+    return `<tr class="${cek ? 'cek' : ''}">
+      <td>${esc(x.nama)}</td><td>${esc(x.nip)}</td>
+      <td class="num">${angka(x.baris)}</td>
+      <td class="num">${angka(x.adaPraktis)}</td>
+      <td class="num">${angka(x.adaPresensi)}</td>
+    </tr>`;
+  }).join('');
+  return `<details class="rincian">
+    <summary>Rincian per pegawai (${angka(h.perPegawai.length)})</summary>
+    <div class="tabel-wrap">
+      <table class="tabel-pegawai">
+        <thead><tr><th>Nama</th><th>NIP</th><th class="num">Baris</th>
+          <th class="num">Ada di PRAKTIS</th><th class="num">Ada di PRESENSI</th></tr></thead>
+        <tbody>${baris}</tbody>
+      </table>
+    </div>
+  </details>`;
+}
+
+function renderHasil(h) {
+  const err = h.masalah.filter(m => m.tingkat === 'error');
+  const peringatan = h.masalah.filter(m => m.tingkat === 'peringatan');
+  const r = h.ringkasan;
+
+  let banner;
+  if (h.bisaSimpan) {
+    banner = `<div class="banner banner-ok">Siap disimpan sebagai ${esc(namaPeriode(r.periode))}` +
+      (peringatan.length ? `, dengan ${angka(peringatan.length)} peringatan untuk diperiksa.` : '.') + '</div>';
+  } else {
+    banner = `<div class="banner banner-gagal">Belum bisa disimpan: ` +
+      `${angka(err.length)} masalah harus diperbaiki di Excel, lalu tempel ulang.</div>`;
+  }
+
+  const kartu = [
+    ['Pegawai', angka(r.pegawai)],
+    ['Baris gabungan', angka(r.baris)],
+    ['Periode', r.periode ? namaPeriode(r.periode) : '-'],
+    ['Data sampai', r.tanggalTarik ?? '-'],
+    ['Baris PRAKTIS terbaca', angka(r.barisPraktis)],
+    ['Baris PRESENSI terbaca', angka(r.barisPresensi)],
+  ];
+  if (r.nipDiisiOtomatis) kartu.push(['NIP terisi otomatis', angka(r.nipDiisiOtomatis)]);
+  const angkaHtml = '<dl class="angka">' +
+    kartu.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('') + '</dl>';
+
+  const daftar = h.masalah.length
+    ? `<ul class="daftar-masalah">${h.masalah.map(renderMasalah).join('')}</ul>`
+    : '';
+
+  $('hasil').innerHTML = banner + angkaHtml + daftar + renderRincianPegawai(h);
+}
+
+// ------------------------------------------------------------
+// Aksi
+// ------------------------------------------------------------
+function proses() {
+  $('pesanSimpan').hidden = true;
+  let h;
+  try {
+    h = prosesTempelan($('txtPraktis').value, $('txtPresensi').value, {
+      isiNipDariNama: $('chkNip').checked,
+    });
+  } catch (e) {
+    console.error(e);
+    hasilTerakhir = null;
+    adaHasilTampil = true;
+    $('btnSimpan').disabled = true;
+    $('hasil').innerHTML =
+      '<div class="banner banner-gagal">Tempelan tidak bisa diproses. ' +
+      'Pastikan isi kedua kotak berasal dari file gabungan, lalu coba lagi.</div>';
+    return;
+  }
+  hasilTerakhir = h;
+  adaHasilTampil = true;
+  $('btnSimpan').disabled = !h.bisaSimpan;
+  renderHasil(h);
+}
+
+async function simpan() {
+  const h = hasilTerakhir;
+  if (!h || !h.bisaSimpan) return;
+  const periode = h.data.periode;
+
+  const jenisPeringatan = h.masalah.filter(m => m.tingkat === 'peringatan').length;
+  const ada = (await daftarPeriode()).some(m => m.periode === periode);
+  const catatan = [];
+  if (ada) catatan.push(`Data ${namaPeriode(periode)} yang sudah tersimpan akan ditimpa.`);
+  if (jenisPeringatan) catatan.push(`Ada ${angka(jenisPeringatan)} jenis peringatan yang belum Anda periksa.`);
+  if (catatan.length && !confirm(catatan.join('\n') + '\n\nTetap simpan?')) return;
+
+  try {
+    await simpanPeriode(h.data);
+  } catch (e) {
+    console.error(e);
+    const el = $('pesanSimpan');
+        el.textContent = 'Gagal menyimpan ke Supabase. Periksa koneksi dan login Anda, lalu coba lagi.';
+      'Hapus bulan lama yang tidak diperlukan di daftar Data tersimpan, lalu coba lagi.';
+    el.hidden = false;
+    return;
+  }
+  location.href = 'perbandingan.html?periode=' + encodeURIComponent(periode);
+}
+
+async function hapusSatu(periode) {
+  if (!confirm(`Hapus data ${namaPeriode(periode)} dari browser ini?\n` +
+    'Override manual tidak ikut terhapus.')) return;
+  await hapusPeriode(periode);
+  await renderTersimpan();
+}
+
+async function hapusPenuh() {
+  const daftar = await daftarPeriode();
+  if (!daftar.length) return;
+  if (!confirm(`Hapus semua data (${daftar.length} bulan) dari browser ini?\n` +
+    'Halaman perbandingan akan kembali memakai data DEMO. Override manual tidak ikut terhapus.')) return;
+  await hapusSemua();
+  await renderTersimpan();
+}
+
+// ------------------------------------------------------------
+// Inisialisasi
+// ------------------------------------------------------------
+async function init() {
+ if (!(await wajibLogin())) return;
+  $('txtPraktis').addEventListener('input', tempelanBerubah);
+  $('txtPresensi').addEventListener('input', tempelanBerubah);
+  $('chkNip').addEventListener('change', tempelanBerubah);
+  $('btnKosongPraktis').addEventListener('click', () => {
+    $('txtPraktis').value = '';
+    tempelanBerubah();
+  });
+  $('btnKosongPresensi').addEventListener('click', () => {
+    $('txtPresensi').value = '';
+    tempelanBerubah();
+  });
+  $('btnProses').addEventListener('click', proses);
+  $('btnSimpan').addEventListener('click', simpan);
+  $('btnHapus').addEventListener('click', hapusPenuh);
+  $('tersimpan').addEventListener('click', e => {
+    const tombol = e.target.closest('[data-hapus]');
+    if (tombol) hapusSatu(tombol.dataset.hapus);
+  });
+
+  perbaruiCacah();
+  await migrasiLama();
+  await renderTersimpan();
+}
+
+init().catch(e => {
+  console.error(e);
+  $('tersimpan').className = 'tersimpan rusak';
+  $('tersimpan').textContent = 'Penyimpanan browser tidak bisa dibaca. Buka halaman di jendela biasa (bukan mode privat).';
+});
