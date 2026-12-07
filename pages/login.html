@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Masuk - Analisa Kehadiran</title>
+  <link rel="stylesheet" href="../assets/css/input.css">
+  <style>
+    .kartu-login { max-width: 360px; margin: 60px auto; }
+    .kartu-login label { display: block; margin: 12px 0 4px; font-weight: 600; color: #334155; }
+    .kartu-login input {
+      width: 100%; height: 34px; padding: 0 10px;
+      border: 1px solid #cbd5e1; border-radius: 6px; font: inherit;
+    }
+    .kartu-login .btn { width: 100%; margin-top: 16px; }
+  </style>
+</head>
+<body>
+  <main class="halaman">
+    <section class="langkah kartu-login">
+      <h2>Masuk</h2>
+      <p class="petunjuk">Analisa Kehadiran. Khusus admin.</p>
+      <form id="formLogin">
+        <label for="email">Email</label>
+        <input type="email" id="email" autocomplete="username" required>
+        <label for="password">Kata sandi</label>
+        <input type="password" id="password" autocomplete="current-password" required>
+        <button type="submit" class="btn btn-primary" id="btnMasuk">Masuk</button>
+      </form>
+      <p class="pesan-simpan" id="pesan" role="alert" hidden></p>
+    </section>
+  </main>
+  <script type="module" src="../js/ui/loginUI.js"></script>
+</body>
+</html>
