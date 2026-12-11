@@ -11,6 +11,7 @@
   <nav class="menu-utama" aria-label="Menu utama">
     <span class="merek">Analisa Kehadiran</span>
     <a href="dashboard.html" aria-current="page">Dashboard</a>
+    <a href="temuan.html">Temuan</a>
     <a href="perbandingan.html">Perbandingan</a>
     <a href="input.html">Input data</a>
   </nav>
@@ -37,8 +38,11 @@
       <label for="txtCari">Cari nama atau NIP</label>
       <input type="search" id="txtCari" placeholder="Ketik nama atau NIP..." autocomplete="off" spellcheck="false">
     </div>
+    <label class="cek" for="chkCek">
+      <input type="checkbox" id="chkCek">
+      Hanya yang perlu dicek <span class="cek-ket">(jadwal berbeda atau scan menyimpang)</span>
+    </label>
     <button type="button" class="btn" id="btnReset">Atur ulang</button>
-    <button type="button" class="btn" id="btnExcel">⬇ Unduh Excel</button>
   </section>
 
   <p class="info" id="info" aria-live="polite"></p>
@@ -62,6 +66,5 @@
   </main>
 
   <script type="module" src="../js/ui/dashboardUI.js"></script>
-  <script type="module" src="../js/ui/kapasitasUI.js"></script>
 </body>
 </html>
