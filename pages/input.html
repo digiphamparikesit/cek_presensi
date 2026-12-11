@@ -11,6 +11,7 @@
   <nav class="menu-utama" aria-label="Menu utama">
     <span class="merek">Analisa Kehadiran</span>
     <a href="dashboard.html">Dashboard</a>
+    <a href="temuan.html">Temuan</a>
     <a href="perbandingan.html">Perbandingan</a>
     <a href="input.html" aria-current="page">Input data</a>
   </nav>
@@ -75,8 +76,8 @@
     <section class="langkah">
       <h2><span class="no">3</span>Simpan</h2>
       <p class="petunjuk">
-        Data disimpan per bulan di database Supabase. Menempel bulan baru menambah data,
-        menempel bulan yang sama menimpa data bulan itu. Override manual admin tidak terhapus.
+        Data disimpan per bulan di browser ini saja, tidak dikirim ke server. Menempel bulan baru
+        menambah data, menempel bulan yang sama menimpa data bulan itu. Override manual dan koreksi jam tidak ikut terhapus.
       </p>
       <div class="aksi">
         <button type="button" class="btn btn-primary" id="btnSimpan" disabled>Simpan dan buka perbandingan</button>
@@ -88,6 +89,5 @@
   </main>
 
   <script type="module" src="../js/ui/inputUI.js"></script>
-  <script type="module" src="../js/ui/kapasitasUI.js"></script>
 </body>
 </html>
