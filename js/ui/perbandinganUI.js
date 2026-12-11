@@ -6,15 +6,20 @@
 // ============================================================
 
 import { SRI_UTAMI, SRI_UTAMI_ROWS } from '../data/dummy-sri-utami.js';
-import { kosong } from '../core/normalize.js';
+import { kosong, normalisasiJam } from '../core/normalize.js';
+import { adalahNoRecord } from '../core/norecord.js';
+import { bukaDialogKoreksi } from './dialogKoreksi.js';
 import {
   daftarPeriode,
   muatPeriode,
   migrasiLama,
   namaPeriode,
+  muatSemuaKoreksi,
+  simpanKoreksi,
+  hapusKoreksi,
 } from '../core/penyimpanan.js';
 import { prosesBaris, ringkasBaris } from '../core/hitung.js';
-import { wajibLogin } from '../core/supabase.js';
+import { bangunPetaShift } from '../core/jadwal.js';
 
 // ============================================================
 // KONSTANTA
@@ -34,6 +39,7 @@ const state = {
 
   // Data satu bulan yang sedang dibuka (null = mode DEMO)
   dataPeriode: null,   // { periode, tanggalTarik, rows }
+  petaShift: {},       // jam jadwal tiap nama shift pada bulan itu (untuk menebak tukar shift)
   periodeAktif: null,  // 'YYYY-MM' atau null
   daftarPeriode: [],   // [{ periode, ... }] terbaru di atas
 
@@ -56,6 +62,9 @@ const state = {
 
   // Semua override (per NIP) — untuk persist saat pindah pegawai
   allOverrides: {},    // { nip: { tanggal: {...} } }
+
+  // Koreksi jam manual semua pegawai: { nip: { tanggal: { masuk, keluar, catatan, asal } } }
+  koreksi: {},
 };
 
 // ============================================================
@@ -209,6 +218,7 @@ async function gantiPeriode(periode) {
   const nipSekarang = state.source.meta?.nip;
   state.dataPeriode = data;
   state.periodeAktif = periode;
+  perbaruiPetaShift();
   terapkanSumber(muatSumberData(nipSekarang));   // pegawai yang sama bila ada di bulan itu
 }
 
@@ -242,9 +252,16 @@ function tanggalOverrideBulanIni() {
 // ============================================================
 // PROSES SEMUA BARIS (pegawai aktif)
 // ============================================================
+// Peta shift dipelajari dari SELURUH pegawai bulan yang dibuka (bukan hanya pegawai aktif)
+function perbaruiPetaShift() {
+  state.petaShift = bangunPetaShift(state.dataPeriode?.rows ?? SRI_UTAMI_ROWS);
+}
+
 function prosesSemua() {
   const sekarang = new Date();
-  state.rows = state.source.rows.map(row => prosesBaris(row, state.overrides, sekarang));
+  const koreksi = state.koreksi[state.source.meta?.nip] ?? {};
+  state.rows = state.source.rows.map(row =>
+    prosesBaris(row, state.overrides, sekarang, { petaShift: state.petaShift, koreksi }));
 }
 
 // ============================================================
@@ -375,6 +392,9 @@ function renderSummary() {
     { label: 'No Record',      value: h.noRecord, cls: 'card-purple' },
     { label: 'Total Potongan', value: h.potongan.toFixed(2) + '%', cls: 'card-red' },
     { label: 'Baris Konflik',  value: h.konflik, cls: 'card-orange' },
+    { label: 'Jadwal Berbeda', value: h.jadwalBerbeda, cls: 'card-orange' },
+    { label: 'Scan Menyimpang', value: h.scanMenyimpang, cls: 'card-orange' },
+    { label: 'Dikoreksi',      value: h.dikoreksi, cls: 'card-teal' },
   ];
 
   document.getElementById('summary').innerHTML = cards.map(c => `
@@ -402,7 +422,7 @@ function renderTabel() {
   const filtered = applyFilter(state.rows);
 
   if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="11" style="padding:40px;text-align:center;color:#94a3b8">
+    tbody.innerHTML = `<tr><td colspan="12" style="padding:40px;text-align:center;color:#94a3b8">
       Tidak ada baris yang cocok dengan filter.
     </td></tr>`;
     return;
@@ -423,6 +443,7 @@ function applyFilter(rows) {
     }
     if (state.filter === 'konflik')   return r.konflik.length > 0;
     if (state.filter === 'non-hadir') return !r.hasilMasuk.waktu;
+    if (state.filter === 'koreksi')   return !!r.koreksi;
     return true;
   });
 }
@@ -448,17 +469,43 @@ function renderBaris(r) {
       ${renderCell('PRAKTIS',  'keluar', r.jamKeluarP, r)}
       ${renderCell('PRESENSI', 'masuk',  r.jamMasukR,  r)}
       ${renderCell('PRESENSI', 'keluar', r.jamKeluarR, r)}
-      <td class="${r.hasilMasuk.sumber ? 'sel-picked' : 'sel-empty'} ${r.hasilMasuk.override ? 'sel-override' : ''}">
-        ${r.hasilMasuk.waktu ?? '—'}
-      </td>
-      <td class="${r.hasilKeluar.sumber ? 'sel-picked' : 'sel-empty'} ${r.hasilKeluar.override ? 'sel-override' : ''}">
-        ${r.hasilKeluar.waktu ?? (r.hasilKeluar.diabaikan ? '(diabaikan)' : '—')}
-      </td>
+      ${renderCellDipilih(r, 'masuk')}
+      ${renderCellDipilih(r, 'keluar')}
       <td>${renderStatusBadge(r.statusFinal.kode)}</td>
       <td>${r.statusFinal.potongan > 0 ? r.statusFinal.potongan.toFixed(2) + '%' : '—'}</td>
-      <td>${renderKonflikBadge(r.konflik)}</td>
+      <td>${renderKonflikBadge(r.konflik)}${renderTagKoreksi(r.koreksi)}</td>
+      <td class="kol-aksi"><button type="button" class="btn-edit" data-edit="${r.tanggal}" title="Koreksi jam hari ini">Edit</button></td>
     </tr>
   `;
+}
+
+// Sel DIPILIH: jam terpilih; bila dikoreksi diberi tanda dan catatan di tooltip
+function renderCellDipilih(r, jenis) {
+  const hasil = jenis === 'masuk' ? r.hasilMasuk : r.hasilKeluar;
+  const isi = hasil.waktu ?? (hasil.diabaikan ? '(diabaikan)' : '—');
+  if (hasil.koreksi) {
+    const tanda = r.koreksi?.keadaan === 'tercermin' ? '✓' : (r.koreksi?.keadaan === 'berubah' ? '⚠' : '✎');
+    return `<td class="sel-koreksi" title="${escapeHtml('Dikoreksi: ' + (r.koreksi?.catatan ?? ''))}"><span class="tanda-koreksi">${tanda}</span>${isi}</td>`;
+  }
+  const kelas = hasil.sumber ? 'sel-picked' : 'sel-empty';
+  return `<td class="${kelas} ${hasil.override ? 'sel-override' : ''}">${isi}</td>`;
+}
+
+const TAG_KOREKSI = {
+  aktif:     ['tk-aktif', 'Dikoreksi'],
+  tercermin: ['tk-tercermin', 'Sudah tercermin'],
+  berubah:   ['tk-berubah', 'Data berubah'],
+};
+
+function renderTagKoreksi(k) {
+  if (!k) return '';
+  const [kelas, teks] = TAG_KOREKSI[k.keadaan] ?? TAG_KOREKSI.aktif;
+  const waktu = k.diubahPada ? ' · ' + new Date(k.diubahPada).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+  const rincian = k.keadaan === 'tercermin'
+    ? 'Data terbaru sudah sama dengan koreksi ini; koreksi boleh dihapus.'
+    : (k.keadaan === 'berubah' ? 'Data berubah sejak dikoreksi dan belum sama; periksa ulang.' : '');
+  const judul = `${k.catatan || ''}${waktu}${rincian ? '\n' + rincian : ''}`;
+  return `<span class="tag-koreksi ${kelas}" title="${escapeHtml(judul)}">${teks}</span>`;
 }
 
 function renderShiftBadge(nama) {
@@ -480,10 +527,17 @@ function renderCell(sumber, jenis, nilai, row) {
     const nr = row.noRecord;
     if (sumber === 'PRESENSI' && nr && nr[jenis]) {
       const dihitung = jenis === 'masuk' ? nr.hitungMasuk : nr.hitungKeluar;
+      const dikoreksi = !!row.koreksi?.[jenis];
       const judul = dihitung
         ? 'No Record: tidak ada scan atau kendala server (dihitung)'
-        : 'No Record: shift belum mulai/selesai, tidak dihitung';
+        : (dikoreksi ? 'No Record: sudah dikoreksi, tidak dihitung' : 'No Record: shift belum mulai/selesai, tidak dihitung');
       return `<td class="${dihitung ? 'sel-norecord' : 'sel-norecord-diabaikan'}" title="${judul}">No Record</td>`;
+    }
+    // Keterangan teks dari aplikasi RS, mis. "tanpa tap pulang" (PRAKTIS, status PSW4)
+    const blok = sumber === 'PRAKTIS' ? row.praktis : row.presensi;
+    const ket = blok?.[jenis === 'masuk' ? 'ketMasuk' : 'ketKeluar'];
+    if (ket) {
+      return `<td class="sel-ket" title="Keterangan dari ${sumber}: ${escapeHtml(ket)}">${escapeHtml(ket)}</td>`;
     }
     return `<td class="sel-empty">${nilai === 'Libur Rutin' ? 'LIBUR' : '—'}</td>`;
   }
@@ -520,6 +574,82 @@ function escapeHtml(s) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+// ============================================================
+// EDIT: koreksi jam satu hari (hanya Mode Admin)
+// ============================================================
+const teksSumber = (jamNorm, ket, mentah) =>
+  jamNorm ?? ket ?? (adalahNoRecord(mentah) ? 'No Record' : '—');
+
+function rapikanIsian(teks) {
+  const s = String(teks ?? '').trim();
+  if (s === '') return null;
+  if (!/^\d{1,2}[:.]\d{2}([:.]\d{2})?$/.test(s) || normalisasiJam(s) === null) {
+    throw new Error(`Jam tidak valid: "${s}". Contoh: 07:30 atau 07:30:15`);
+  }
+  return normalisasiJam(s);
+}
+
+// Hasil bila koreksi tertentu dipakai (tanpa menyimpan), untuk pratinjau di dialog
+function hitungPratinjau(tanggal, masukTeks, keluarTeks) {
+  const nip = state.source.meta.nip;
+  const mentah = state.source.rows.find(r => r.tanggal === tanggal);
+  const sementara = {
+    ...(state.koreksi[nip] ?? {}),
+    [tanggal]: { masuk: rapikanIsian(masukTeks), keluar: rapikanIsian(keluarTeks), catatan: '-', asal: {} },
+  };
+  const h = prosesBaris(mentah, state.overrides, new Date(), { petaShift: state.petaShift, koreksi: sementara });
+  return {
+    setelah: { kode: h.statusFinal.kode, potongan: h.statusFinal.potongan },
+    praktis: { status: mentah.praktis?.status ?? '-', potongan: Number(mentah.praktis?.potongan ?? 0) },
+    konflik: h.konflik.map(k => k.kode),
+  };
+}
+
+function bukaEdit(tanggal) {
+  if (!state.adminMode) return;
+  const hasil = state.rows.find(r => r.tanggal === tanggal);
+  if (!hasil) return;
+  const nip = state.source.meta.nip;
+  const p = hasil.praktis ?? {};
+  const q = hasil.presensi ?? {};
+  const tglTampil = tanggal.slice(8, 10) + '/' + tanggal.slice(5, 7) + '/' + tanggal.slice(0, 4);
+  const kr = hasil.koreksi;
+
+  bukaDialogKoreksi({
+    judul: `Koreksi jam — ${state.source.meta.nama}, ${tglTampil}`,
+    rujukan: [
+      ['Shift', hasil.shiftNama],
+      ['Jadwal PRAKTIS', `${p.jadwalMasuk ?? '—'} – ${p.jadwalKeluar ?? '—'}`],
+      ['Jadwal PRESENSI', `${q.jadwalMasuk ?? '—'} – ${q.jadwalKeluar ?? '—'}`],
+      ['PRAKTIS masuk / keluar',
+        `${teksSumber(hasil.jamMasukP, p.ketMasuk, p.masuk)} / ${teksSumber(hasil.jamKeluarP, p.ketKeluar, p.keluar)}`],
+      ['PRESENSI masuk / keluar',
+        `${teksSumber(hasil.jamMasukR, q.ketMasuk, q.masuk)} / ${teksSumber(hasil.jamKeluarR, q.ketKeluar, q.keluar)}`],
+      ['Hasil otomatis (tanpa koreksi)', `${hasil.waktuAsli.masuk ?? '—'} / ${hasil.waktuAsli.keluar ?? '—'}`],
+      ['Status PRAKTIS', `${p.status ?? '-'} · ${Number(p.potongan ?? 0).toFixed(2)}%`],
+    ],
+    awal: { masuk: kr?.masuk ?? '', keluar: kr?.keluar ?? '', catatan: kr?.catatan ?? '' },
+    ada: !!kr,
+    keadaan: kr?.keadaan ?? null,
+    pratinjau: (m, k) => hitungPratinjau(tanggal, m, k),
+    onSimpan: async ({ masuk, keluar, catatan }) => {
+      await simpanKoreksi(nip, tanggal, { masuk, keluar, catatan, asal: hasil.waktuAsli });
+      state.koreksi = await muatSemuaKoreksi();
+      prosesSemua();
+      renderSummary();
+      renderTabel();
+    },
+    onHapus: async () => {
+      await hapusKoreksi(nip, tanggal);
+      state.koreksi = await muatSemuaKoreksi();
+      prosesSemua();
+      renderSummary();
+      renderTabel();
+    },
+    konfirmasiHapus: () => confirm(`Hapus koreksi jam ${tglTampil} untuk ${state.source.meta.nama}?\nHasil kembali dihitung dari data asli.`),
+  });
 }
 
 // ============================================================
@@ -566,9 +696,16 @@ function setupFilter() {
 
   document.getElementById('adminToggle').addEventListener('click', e => {
     state.adminMode = !state.adminMode;
+    document.querySelector('table.perbandingan')?.classList.toggle('mode-admin', state.adminMode);
     e.target.classList.toggle('on', state.adminMode);
     e.target.textContent = state.adminMode ? '🔓 Mode Admin: ON' : '🔒 Mode Admin: OFF';
     renderTabel();
+  });
+
+  // Tombol Edit di setiap baris (delegasi: baris dibuat ulang setiap render)
+  document.getElementById('tabelBody').addEventListener('click', e => {
+    const tombol = e.target.closest('[data-edit]');
+    if (tombol) bukaEdit(tombol.dataset.edit);
   });
 
   // Reset hanya override bulan yang sedang dibuka (bulan lain tidak disentuh)
@@ -620,9 +757,10 @@ function setupSelector() {
     gantiPeriode(e.target.value);
   });
 
-  // Keyboard shortcut ← → (kecuali sedang mengetik di input)
+  // Keyboard shortcut ← → (kecuali sedang mengetik di input atau dialog Edit sedang terbuka)
   document.addEventListener('keydown', e => {
-    if (e.target.matches('input, select, textarea')) return;
+    if (document.querySelector('.modal-latar')) return;
+    if (e.target.matches?.('input, select, textarea')) return;
     if (e.key === 'ArrowLeft')  document.getElementById('btnPrev').click();
     if (e.key === 'ArrowRight') document.getElementById('btnNext').click();
   });
@@ -632,7 +770,6 @@ function setupSelector() {
 // INISIALISASI
 // ============================================================
 async function init() {
- if (!(await wajibLogin())) return;
   await migrasiLama();     // pindahkan data format lama bila ada
 
   const params = new URLSearchParams(location.search);
@@ -644,10 +781,12 @@ async function init() {
   state.periodeAktif = pilih?.periode ?? null;
   state.dataPeriode = pilih ? await muatPeriode(pilih.periode) : null;
 
+  perbaruiPetaShift();
   const fresh = muatSumberData(nipUrl);
   state.source       = fresh.source;
   state.allPegawai   = fresh.allPegawai;
   state.allOverrides = loadOverrides();
+  state.koreksi      = await muatSemuaKoreksi();
   state.overrides    = state.allOverrides[state.source.meta.nip] ?? {};
 
   // Render
