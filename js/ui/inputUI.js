@@ -11,10 +11,10 @@ import {
   simpanPeriode,
   hapusPeriode,
   hapusSemua,
+  ruangTerpakai,
   migrasiLama,
   namaPeriode,
 } from '../core/penyimpanan.js';
-import { wajibLogin } from '../core/supabase.js';
 
 const $ = id => document.getElementById(id);
 
@@ -55,12 +55,16 @@ function waktuPendek(iso) {
 async function renderTersimpan() {
   const el = $('tersimpan');
   const daftar = await daftarPeriode();
+  const ruang = await ruangTerpakai();
   $('btnHapus').disabled = daftar.length === 0;
+
+  const infoRuang = `<p class="ruang">Ruang browser terpakai sekitar ${angka(ruang.terpakaiKB)} KB ` +
+    `dari perkiraan ${angka(ruang.batasKB)} KB.</p>`;
 
   if (!daftar.length) {
     el.className = 'tersimpan kosong';
     el.innerHTML = '<strong>Belum ada data tersimpan.</strong> ' +
-      'Halaman perbandingan masih memakai data DEMO.';
+      'Halaman perbandingan masih memakai data DEMO.' + infoRuang;
     return;
   }
 
@@ -70,6 +74,7 @@ async function renderTersimpan() {
     <td class="num">${angka(m.baris)}</td>
     <td>${esc(m.tanggalTarik ?? '-')}</td>
     <td>${esc(waktuPendek(m.disimpanPada))}</td>
+    <td class="num">${angka(m.ukuranKB)} KB</td>
     <td><button type="button" class="btn btn-kecil btn-danger" data-hapus="${esc(m.periode)}">Hapus</button></td>
   </tr>`).join('');
 
@@ -78,10 +83,10 @@ async function renderTersimpan() {
     <div class="tabel-wrap tabel-periode">
       <table class="tabel-pegawai">
         <thead><tr><th>Bulan</th><th class="num">Pegawai</th><th class="num">Baris</th>
-          <th>Data sampai</th><th>Disimpan</th><th></th></tr></thead>
+          <th>Data sampai</th><th>Disimpan</th><th class="num">Ukuran</th><th></th></tr></thead>
         <tbody>${baris}</tbody>
       </table>
-    </div>`;
+    </div>` + infoRuang;
 }
 
 // ------------------------------------------------------------
@@ -221,7 +226,7 @@ async function simpan() {
   } catch (e) {
     console.error(e);
     const el = $('pesanSimpan');
-        el.textContent = 'Gagal menyimpan ke Supabase. Periksa koneksi dan login Anda, lalu coba lagi.';
+    el.textContent = 'Gagal menyimpan: ruang penyimpanan browser penuh atau dimatikan (mode privat). ' +
       'Hapus bulan lama yang tidak diperlukan di daftar Data tersimpan, lalu coba lagi.';
     el.hidden = false;
     return;
@@ -231,7 +236,7 @@ async function simpan() {
 
 async function hapusSatu(periode) {
   if (!confirm(`Hapus data ${namaPeriode(periode)} dari browser ini?\n` +
-    'Override manual tidak ikut terhapus.')) return;
+    'Override manual dan koreksi jam tidak ikut terhapus.')) return;
   await hapusPeriode(periode);
   await renderTersimpan();
 }
@@ -240,7 +245,7 @@ async function hapusPenuh() {
   const daftar = await daftarPeriode();
   if (!daftar.length) return;
   if (!confirm(`Hapus semua data (${daftar.length} bulan) dari browser ini?\n` +
-    'Halaman perbandingan akan kembali memakai data DEMO. Override manual tidak ikut terhapus.')) return;
+    'Halaman perbandingan akan kembali memakai data DEMO. Override manual dan koreksi jam tidak ikut terhapus.')) return;
   await hapusSemua();
   await renderTersimpan();
 }
@@ -249,7 +254,6 @@ async function hapusPenuh() {
 // Inisialisasi
 // ------------------------------------------------------------
 async function init() {
- if (!(await wajibLogin())) return;
   $('txtPraktis').addEventListener('input', tempelanBerubah);
   $('txtPresensi').addEventListener('input', tempelanBerubah);
   $('chkNip').addEventListener('change', tempelanBerubah);
