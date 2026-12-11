@@ -1,26 +1,28 @@
 // ============================================================
-// js/core/penyimpanan.js   (Modul 7 - versi Supabase)
-// Lapisan penyimpanan data kehadiran per bulan (periode) di Supabase.
-// Nama fungsi sama dengan versi localStorage, jadi halaman lain hampir
-// tidak berubah. Tambahan: simpanOverride() dan hapusOverride().
+// js/core/penyimpanan.js   (Modul 10a)
+// Lapisan penyimpanan data kehadiran per bulan (periode) di localStorage.
+// Semua fungsi async supaya saat pindah ke Supabase (Modul 9) hanya file
+// ini yang diganti; halaman lain tidak perlu berubah.
 //
-// Tabel yang dipakai (lihat supabase_modul7.sql):
-//   pegawai, praktis_harian, presensi_harian, override_manual, log_impor
-// Semua tabel hanya bisa diakses admin yang sudah login (RLS).
+// Kunci di localStorage:
+//   kehadiran:p:YYYY-MM   data bulan itu (format padat)
+//   kehadiran:m:YYYY-MM   ringkasan kecil bulan itu (untuk daftar)
+//   overrides_per_nip     override manual admin (dikelola perbandinganUI.js)
+//   input_current         format lama; dipindahkan otomatis oleh migrasiLama()
 // ============================================================
 
-import { supabase } from './supabase.js';
-import { kosong, jamKeMenit, normalisasiJam, normalisasiShiftNama } from './normalize.js';
+import { normalisasiJam } from './normalize.js';
 
-const UKURAN_HALAMAN = 1000;      // batas baris per permintaan Supabase
-const UKURAN_BATCH = 500;         // baris per permintaan saat menulis
-const TANPA_PRESENSI = '(tidak ada di PRESENSI)';
+const PREFIX_DATA = 'kehadiran:p:';
+const KUNCI_KOREKSI = 'kehadiran:koreksi';
+const PREFIX_META = 'kehadiran:m:';
+const KUNCI_LAMA = 'input_current';
+const BATAS_KB = 5000;          // perkiraan batas localStorage per alamat (berbeda tiap browser)
 
 const NAMA_BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli',
   'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
 const periodeValid = p => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(p ?? ''));
-const pad2 = n => String(n).padStart(2, '0');
 
 /** '2026-11' -> 'November 2026' */
 export function namaPeriode(periode) {
@@ -29,351 +31,252 @@ export function namaPeriode(periode) {
   return `${NAMA_BULAN[m - 1]} ${y}`;
 }
 
-/** '2026-11' -> { awal: '2026-11-01', akhir: '2026-12-01' } (akhir tidak ikut) */
-function rentang(periode) {
-  const [y, m] = periode.split('-').map(Number);
-  return {
-    awal: `${y}-${pad2(m)}-01`,
-    akhir: m === 12 ? `${y + 1}-01-01` : `${y}-${pad2(m + 1)}-01`,
-  };
-}
-
 // ------------------------------------------------------------
-// Pembantu Supabase
+// Format padat: pegawai disimpan sekali, baris berupa larik
 // ------------------------------------------------------------
-function cek(hasil) {
-  if (hasil.error) throw hasil.error;
-  return hasil;
-}
-
-/** Ambil semua baris (Supabase membatasi 1000 baris per permintaan). */
-async function ambilSemua(bangun) {
-  const semua = [];
-  for (let dari = 0; ; dari += UKURAN_HALAMAN) {
-    const { data, error } = await bangun().range(dari, dari + UKURAN_HALAMAN - 1);
-    if (error) throw error;
-    semua.push(...data);
-    if (data.length < UKURAN_HALAMAN) break;
+export function padatkan(data) {
+  const pegawai = [];
+  const urut = new Map();
+  for (const r of data.rows) {
+    if (!urut.has(r.nip)) {
+      urut.set(r.nip, pegawai.length);
+      pegawai.push([r.nip, r.nama, r.praktis?.unor ?? null, r.praktis?.group_shift ?? null]);
+    }
   }
-  return semua;
+  const rows = data.rows.map(r => {
+    const p = r.praktis ?? {};
+    const q = r.presensi ?? {};
+    return [
+      urut.get(r.nip), r.tanggal, r.shiftNama ?? null, r.shiftKode ?? null, r.shiftSelesai ? 1 : 0,
+      p.masuk ?? null, p.keluar ?? null, p.jadwalMasuk ?? null, p.jadwalKeluar ?? null,
+      p.status ?? null, p.potongan ?? 0,
+      q.masuk ?? null, q.keluar ?? null, q.jadwalMasuk ?? null, q.jadwalKeluar ?? null,
+      p.ketMasuk ?? null, p.ketKeluar ?? null, q.ketMasuk ?? null, q.ketKeluar ?? null,
+    ];
+  });
+  return { v: 1, periode: data.periode, tanggalTarik: data.tanggalTarik ?? null, pegawai, rows };
 }
 
-async function tulis(tabel, baris, onConflict) {
-  for (let i = 0; i < baris.length; i += UKURAN_BATCH) {
-    cek(await supabase.from(tabel).upsert(baris.slice(i, i + UKURAN_BATCH), { onConflict }));
-  }
-}
-
-// ------------------------------------------------------------
-// shiftSelesai: dihitung saat data dimuat (tidak disimpan di tabel)
-// ------------------------------------------------------------
-function keTanggalJam(tanggal, jam) {
-  const [y, m, d] = tanggal.split('-').map(Number);
-  const [hh, mm, ss] = normalisasiJam(jam).split(':').map(Number);
-  return new Date(y, m - 1, d, hh, mm, ss);
-}
-
-function hitungShiftSelesai(tanggal, shiftKode, jadwalMasuk, jadwalKeluar, sekarang) {
-  if (shiftKode === 'LIBUR') return false;
-  if (normalisasiJam(jadwalMasuk) == null || normalisasiJam(jadwalKeluar) == null) {
-    const [y, m, d] = tanggal.split('-').map(Number);
-    return new Date(y, m - 1, d + 1) <= sekarang;        // hari itu sudah lewat
-  }
-  const mulai = keTanggalJam(tanggal, jadwalMasuk);
-  const akhir = keTanggalJam(tanggal, jadwalKeluar);
-  if (akhir <= mulai) akhir.setDate(akhir.getDate() + 1);   // shift malam melewati tengah malam
-  return sekarang >= akhir;
-}
-
-/**
- * Kode shift dari jam jadwal (bukan dari nama shift, karena ada puluhan nama):
- * jadwal keluar <= jadwal masuk berarti shift melewati tengah malam -> 'MALAM'.
- */
-function kodeDariJadwal(jadwalMasuk, jadwalKeluar) {
-  const a = jamKeMenit(jadwalMasuk);
-  const b = jamKeMenit(jadwalKeluar);
-  if (a == null || b == null) return null;
-  return b <= a ? 'MALAM' : 'REG';
-}
-
-// ------------------------------------------------------------
-// Daftar bulan tersimpan
-// ------------------------------------------------------------
-/** Daftar bulan tersimpan, terbaru di atas. */
-export async function daftarPeriode() {
-  const { data } = cek(await supabase
-    .from('log_impor')
-    .select('periode, tanggal_tarik, jumlah_pegawai, jumlah_baris, diimpor_pada')
-    .order('diimpor_pada', { ascending: false }));
-
-  const unik = new Map();
-  for (const x of data) {
-    if (unik.has(x.periode)) continue;
-    unik.set(x.periode, {
-      periode: x.periode,
-      tanggalTarik: x.tanggal_tarik ?? null,
-      pegawai: x.jumlah_pegawai,
-      baris: x.jumlah_baris,
-      disimpanPada: x.diimpor_pada,
-      ukuranKB: null,
-    });
-  }
-  return [...unik.values()].sort((a, b) => b.periode.localeCompare(a.periode));
-}
-
-// ------------------------------------------------------------
-// Muat satu bulan -> { periode, tanggalTarik, rows } atau null
-// Bentuk baris sama dengan versi lama (dipakai hitung.js)
-// ------------------------------------------------------------
-export async function muatPeriode(periode) {
-  if (!periodeValid(periode)) return null;
-  try {
-    const { awal, akhir } = rentang(periode);
-
-    const [pegawai, praktis, presensi, log] = await Promise.all([
-      ambilSemua(() => supabase.from('pegawai')
-        .select('nip, nama, unor, group_shift').order('nip')),
-      ambilSemua(() => supabase.from('praktis_harian').select('*')
-        .gte('tanggal', awal).lt('tanggal', akhir).order('nip').order('tanggal')),
-      ambilSemua(() => supabase.from('presensi_harian').select('*')
-        .gte('tanggal', awal).lt('tanggal', akhir).order('nip').order('tanggal')),
-      supabase.from('log_impor').select('tanggal_tarik').eq('periode', periode)
-        .order('diimpor_pada', { ascending: false }).limit(1),
-    ]);
-    if (log.error) throw log.error;
-
-    // gabung per NIP + tanggal
-    const peta = new Map();
-    const ambil = (nip, tanggal) => {
-      const k = nip + '|' + tanggal;
-      if (!peta.has(k)) peta.set(k, { nip, tanggal, p: null, r: null });
-      return peta.get(k);
+export function bentangkan(padat) {
+  if (!padat || padat.v !== 1 || !Array.isArray(padat.pegawai) || !Array.isArray(padat.rows)) return null;
+  const rows = padat.rows.map(a => {
+    const peg = padat.pegawai[a[0]];
+    return {
+      nip: peg[0],
+      nama: peg[1],
+      tanggal: a[1],
+      shiftNama: a[2],
+      shiftKode: a[3],
+      shiftSelesai: a[4] === 1,
+      praktis: {
+        masuk: a[5], keluar: a[6], jadwalMasuk: a[7], jadwalKeluar: a[8],
+        status: a[9], potongan: a[10], unor: peg[2], group_shift: peg[3],
+        ketMasuk: a[15] ?? null, ketKeluar: a[16] ?? null,      // data lama (tanpa kolom ini) tetap terbaca
+      },
+      presensi: {
+        masuk: a[11], keluar: a[12], jadwalMasuk: a[13], jadwalKeluar: a[14],
+        ketMasuk: a[17] ?? null, ketKeluar: a[18] ?? null,
+      },
     };
-    praktis.forEach(p => { ambil(p.nip, p.tanggal).p = p; });
-    presensi.forEach(r => { ambil(r.nip, r.tanggal).r = r; });
-    if (peta.size === 0) return null;
+  });
+  return { periode: padat.periode, tanggalTarik: padat.tanggalTarik ?? null, rows };
+}
 
-    const infoPegawai = new Map(pegawai.map(x => [x.nip, x]));
-    const sekarang = new Date();
-
-    const rows = [...peta.values()].map(({ nip, tanggal, p, r }) => {
-      const inf = infoPegawai.get(nip) ?? {};
-
-      const jadwalMasuk = p ? p.jadwal_masuk : (r ? r.jadwal_masuk : null);
-      const jadwalKeluar = p ? p.jadwal_keluar : (r ? r.jadwal_keluar : null);
-      const kodeJadwal = kodeDariJadwal(jadwalMasuk, jadwalKeluar);
-
-      let shiftNama;
-      let shiftKode;
-      if (r) {
-        shiftNama = String(r.nama_shift ?? '').trim();
-        shiftKode = shiftNama.toUpperCase().includes('LIBUR')
-          ? 'LIBUR'
-          : (kodeJadwal ?? normalisasiShiftNama(shiftNama));
-      } else if (p && kosong(p.jadwal_masuk) && kosong(p.jadwal_keluar)) {
-        shiftNama = 'LIBUR RUTIN';
-        shiftKode = 'LIBUR';
-      } else {
-        shiftNama = TANPA_PRESENSI;
-        shiftKode = kodeJadwal;
-      }
-
-      return {
-        nip,
-        nama: inf.nama ?? '-',
-        tanggal,
-        shiftNama,
-        shiftKode,
-        shiftSelesai: hitungShiftSelesai(tanggal, shiftKode, jadwalMasuk, jadwalKeluar, sekarang),
-        praktis: {
-          masuk: p ? p.jam_masuk : null,
-          keluar: p ? p.jam_keluar : null,
-          jadwalMasuk,
-          jadwalKeluar,
-          status: p ? (p.status ?? '-') : '-',
-          potongan: p ? Number(p.potongan ?? 0) : 0,
-          unor: inf.unor ?? '-',
-          group_shift: inf.group_shift ?? '-',
-        },
-        presensi: {
-          masuk: r ? r.scan_masuk : null,
-          keluar: r ? r.scan_keluar : null,
-          jadwalMasuk: r ? r.jadwal_masuk : null,
-          jadwalKeluar: r ? r.jadwal_keluar : null,
-        },
-      };
-    });
-
-    rows.sort((a, b) => a.nama.localeCompare(b.nama, 'id') || a.nip.localeCompare(b.nip) ||
-      a.tanggal.localeCompare(b.tanggal));
-
-    return { periode, tanggalTarik: log.data?.[0]?.tanggal_tarik ?? null, rows };
-  } catch (e) {
-    console.error('muatPeriode gagal:', e);
+// ------------------------------------------------------------
+// Operasi utama
+// ------------------------------------------------------------
+function bacaMeta(periode) {
+  try {
+    const m = JSON.parse(localStorage.getItem(PREFIX_META + periode));
+    return m && m.periode === periode ? m : null;
+  } catch (_) {
     return null;
   }
 }
 
-// ------------------------------------------------------------
-// Simpan satu bulan (menimpa bulan yang sama)
-// Urutan: tulis/ganti baris -> hapus sisa baris lama -> catat log.
-// Bila gagal di tengah, data lama tidak dihapus lebih dulu.
-// ------------------------------------------------------------
-async function bersihkanSisa(tabel, awal, akhir, kunciBaru) {
-  const ada = await ambilSemua(() => supabase.from(tabel).select('nip, tanggal')
-    .gte('tanggal', awal).lt('tanggal', akhir).order('nip').order('tanggal'));
-
-  const sisa = new Map();
-  for (const x of ada) {
-    if (kunciBaru.has(x.nip + '|' + x.tanggal)) continue;
-    if (!sisa.has(x.nip)) sisa.set(x.nip, []);
-    sisa.get(x.nip).push(x.tanggal);
+/** Daftar bulan tersimpan, terbaru di atas. */
+export async function daftarPeriode() {
+  const hasil = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k.startsWith(PREFIX_META)) {
+      const m = bacaMeta(k.slice(PREFIX_META.length));
+      if (m) hasil.push(m);
+    }
   }
-  for (const [nip, tanggal] of sisa) {
-    cek(await supabase.from(tabel).delete().eq('nip', nip).in('tanggal', tanggal));
+  return hasil.sort((a, b) => b.periode.localeCompare(a.periode));
+}
+
+/** Data satu bulan: { periode, tanggalTarik, rows } atau null bila tidak ada/rusak. */
+export async function muatPeriode(periode) {
+  try {
+    const mentah = localStorage.getItem(PREFIX_DATA + periode);
+    if (!mentah) return null;
+    return bentangkan(JSON.parse(mentah));
+  } catch (_) {
+    return null;
   }
 }
 
 /**
- * data: { periode, tanggalTarik, rows } dari prosesTempelan().
- * Mengembalikan ringkasan bulan itu. Melempar galat bila gagal.
+ * Simpan satu bulan. Menimpa bulan yang sama. Melempar galat bila penyimpanan penuh
+ * (data lama tetap utuh). Mengembalikan ringkasan bulan itu.
  */
 export async function simpanPeriode(data, { disimpanPada } = {}) {
   if (!data || !periodeValid(data.periode)) throw new Error('Periode tidak valid');
   if (!Array.isArray(data.rows) || data.rows.length === 0) throw new Error('Tidak ada baris untuk disimpan');
 
-  const { awal, akhir } = rentang(data.periode);
-  const pegawai = new Map();
-  const praktis = [];
-  const presensi = [];
-  const kunciPraktis = new Set();
-  const kunciPresensi = new Set();
-
-  for (const r of data.rows) {
-    const p = r.praktis ?? {};
-    const q = r.presensi ?? {};
-    const libur = r.shiftKode === 'LIBUR';
-
-    if (!pegawai.has(r.nip)) {
-      pegawai.set(r.nip, {
-        nip: r.nip,
-        nama: r.nama ?? '-',
-        unor: p.unor ?? null,
-        group_shift: p.group_shift ?? null,
-      });
-    }
-
-    praktis.push({
-      nip: r.nip,
-      tanggal: r.tanggal,
-      jadwal_masuk: p.jadwalMasuk ?? null,
-      jam_masuk: p.masuk ?? null,
-      jadwal_keluar: p.jadwalKeluar ?? null,
-      jam_keluar: p.keluar ?? null,
-      status: p.status ?? null,
-      potongan: p.potongan ?? 0,
-    });
-    kunciPraktis.add(r.nip + '|' + r.tanggal);
-
-    if (r.shiftNama !== TANPA_PRESENSI) {
-      presensi.push({
-        nip: r.nip,
-        tanggal: r.tanggal,
-        nama_shift: r.shiftNama ?? null,
-        jadwal_masuk: q.jadwalMasuk ?? null,
-        scan_masuk: q.masuk ?? (libur ? 'Libur Rutin' : null),
-        jadwal_keluar: q.jadwalKeluar ?? null,
-        scan_keluar: q.keluar ?? (libur ? 'Libur Rutin' : null),
-      });
-      kunciPresensi.add(r.nip + '|' + r.tanggal);
-    }
-  }
-
-  await tulis('pegawai', [...pegawai.values()], 'nip');
-  await tulis('praktis_harian', praktis, 'nip,tanggal');
-  await tulis('presensi_harian', presensi, 'nip,tanggal');
-  await bersihkanSisa('praktis_harian', awal, akhir, kunciPraktis);
-  await bersihkanSisa('presensi_harian', awal, akhir, kunciPresensi);
-
+  const padat = padatkan(data);
+  const teks = JSON.stringify(padat);
   const meta = {
     periode: data.periode,
-    tanggal_tarik: data.tanggalTarik ?? null,
-    jumlah_pegawai: pegawai.size,
-    jumlah_baris: data.rows.length,
-    diimpor_pada: disimpanPada ?? new Date().toISOString(),
+    disimpanPada: disimpanPada ?? new Date().toISOString(),
+    tanggalTarik: data.tanggalTarik ?? null,
+    pegawai: padat.pegawai.length,
+    baris: padat.rows.length,
+    ukuranKB: Math.max(1, Math.round(teks.length / 1024)),
   };
-  cek(await supabase.from('log_impor').delete().eq('periode', data.periode));
-  cek(await supabase.from('log_impor').insert(meta));
 
-  return {
-    periode: meta.periode,
-    tanggalTarik: meta.tanggal_tarik,
-    pegawai: meta.jumlah_pegawai,
-    baris: meta.jumlah_baris,
-    disimpanPada: meta.diimpor_pada,
-    ukuranKB: null,
-  };
-}
-
-// ------------------------------------------------------------
-// Hapus data (override manual dan master pegawai tidak ikut terhapus)
-// ------------------------------------------------------------
-export async function hapusPeriode(periode) {
-  if (!periodeValid(periode)) return;
-  const { awal, akhir } = rentang(periode);
-  cek(await supabase.from('praktis_harian').delete().gte('tanggal', awal).lt('tanggal', akhir));
-  cek(await supabase.from('presensi_harian').delete().gte('tanggal', awal).lt('tanggal', akhir));
-  cek(await supabase.from('log_impor').delete().eq('periode', periode));
-}
-
-export async function hapusSemua() {
-  cek(await supabase.from('praktis_harian').delete().gte('tanggal', '1900-01-01'));
-  cek(await supabase.from('presensi_harian').delete().gte('tanggal', '1900-01-01'));
-  cek(await supabase.from('log_impor').delete().gte('diimpor_pada', '1900-01-01'));
-}
-
-// ------------------------------------------------------------
-// Override manual: { nip: { 'YYYY-MM-DD': { masuk, keluar } } }
-// ------------------------------------------------------------
-export async function muatSemuaOverride() {
-  const baris = await ambilSemua(() => supabase.from('override_manual')
-    .select('nip, tanggal, masuk_sumber, keluar_sumber').order('nip').order('tanggal'));
-
-  const hasil = {};
-  for (const x of baris) {
-    const ov = {};
-    if (x.masuk_sumber) ov.masuk = x.masuk_sumber;
-    if (x.keluar_sumber) ov.keluar = x.keluar_sumber;
-    if (!ov.masuk && !ov.keluar) continue;
-    if (!hasil[x.nip]) hasil[x.nip] = {};
-    hasil[x.nip][x.tanggal] = ov;
+  const kunciData = PREFIX_DATA + data.periode;
+  const kunciMeta = PREFIX_META + data.periode;
+  const dataLama = localStorage.getItem(kunciData);
+  const metaLama = localStorage.getItem(kunciMeta);
+  try {
+    localStorage.setItem(kunciData, teks);
+    localStorage.setItem(kunciMeta, JSON.stringify(meta));
+  } catch (e) {
+    // kembalikan keadaan semula supaya tidak ada data setengah tersimpan
+    try {
+      if (dataLama != null) localStorage.setItem(kunciData, dataLama); else localStorage.removeItem(kunciData);
+      if (metaLama != null) localStorage.setItem(kunciMeta, metaLama); else localStorage.removeItem(kunciMeta);
+    } catch (_) { /* diabaikan */ }
+    throw e;
   }
-  return hasil;
+  return meta;
 }
 
-/** Simpan override satu hari: ov = { masuk?, keluar? } (keadaan lengkap hari itu). */
-export async function simpanOverride(nip, tanggal, ov) {
-  const masuk = ov?.masuk ?? null;
-  const keluar = ov?.keluar ?? null;
-  if (!masuk && !keluar) return hapusOverride(nip, [tanggal]);
-  cek(await supabase.from('override_manual').upsert({
-    nip,
-    tanggal,
-    masuk_sumber: masuk,
-    keluar_sumber: keluar,
-    diubah_pada: new Date().toISOString(),
-  }, { onConflict: 'nip,tanggal' }));
+export async function hapusPeriode(periode) {
+  localStorage.removeItem(PREFIX_META + periode);
+  localStorage.removeItem(PREFIX_DATA + periode);
 }
 
-export async function hapusOverride(nip, daftarTanggal) {
-  if (!daftarTanggal?.length) return;
-  cek(await supabase.from('override_manual').delete().eq('nip', nip).in('tanggal', daftarTanggal));
+/** Hapus semua bulan dan data format lama. Override manual tidak disentuh. */
+export async function hapusSemua() {
+  const kunci = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && (k.startsWith(PREFIX_DATA) || k.startsWith(PREFIX_META) || k === KUNCI_LAMA)) kunci.push(k);
+  }
+  kunci.forEach(k => localStorage.removeItem(k));
+}
+
+/** Override manual semua pegawai: { nip: { 'YYYY-MM-DD': { masuk, keluar } } } (baca saja). */
+export async function muatSemuaOverride() {
+  try {
+    const o = JSON.parse(localStorage.getItem('overrides_per_nip') || '{}');
+    return o && typeof o === 'object' ? o : {};
+  } catch (_) {
+    return {};
+  }
 }
 
 // ------------------------------------------------------------
-// Sisa dari versi localStorage (supaya halaman lama tidak error)
+// Koreksi jam manual (menggantikan jam terpilih untuk satu pegawai pada satu hari)
+// Bentuk: { nip: { 'YYYY-MM-DD': { masuk, keluar, catatan, asal:{masuk,keluar}, diubahPada } } }
+// Terpisah dari data tempelan, jadi menempel ulang bulan yang sama tidak menghapusnya.
 // ------------------------------------------------------------
-/** Tidak ada lagi yang dimigrasi: data sekarang di Supabase. */
+export async function muatSemuaKoreksi() {
+  try {
+    const o = JSON.parse(localStorage.getItem(KUNCI_KOREKSI) || '{}');
+    return o && typeof o === 'object' ? o : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+const POLA_JAM = /^\d{1,2}[:.]\d{2}([:.]\d{2})?$/;
+
+/** Rapikan isian jam: '' -> null; '7.30' -> '07:30:00'; tidak valid -> melempar galat. */
+export function rapikanJamKoreksi(teks) {
+  const s = String(teks ?? '').trim();
+  if (s === '') return null;
+  const n = POLA_JAM.test(s) ? normalisasiJam(s) : null;
+  if (!n) throw new Error(`Jam tidak valid: "${s}". Contoh: 07:30 atau 07:30:15`);
+  return n;
+}
+
+export async function simpanKoreksi(nip, tanggal, { masuk, keluar, catatan, asal } = {}) {
+  if (!/^\d+$/.test(String(nip ?? ''))) throw new Error('NIP tidak valid');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(tanggal ?? ''))) throw new Error('Tanggal tidak valid');
+  const m = rapikanJamKoreksi(masuk);
+  const k = rapikanJamKoreksi(keluar);
+  if (m == null && k == null) throw new Error('Isi minimal salah satu: jam masuk atau jam keluar');
+  const cat = String(catatan ?? '').trim();
+  if (!cat) throw new Error('Catatan alasan wajib diisi');
+
+  const semua = await muatSemuaKoreksi();
+  semua[nip] = semua[nip] ?? {};
+  semua[nip][tanggal] = {
+    masuk: m, keluar: k, catatan: cat,
+    asal: { masuk: asal?.masuk ?? null, keluar: asal?.keluar ?? null },
+    diubahPada: new Date().toISOString(),
+  };
+  localStorage.setItem(KUNCI_KOREKSI, JSON.stringify(semua));     // melempar galat bila penuh
+  return semua[nip][tanggal];
+}
+
+export async function hapusKoreksi(nip, tanggal) {
+  const semua = await muatSemuaKoreksi();
+  if (!semua[nip]?.[tanggal]) return false;
+  delete semua[nip][tanggal];
+  if (Object.keys(semua[nip]).length === 0) delete semua[nip];
+  localStorage.setItem(KUNCI_KOREKSI, JSON.stringify(semua));
+  return true;
+}
+
+/** Perkiraan ruang yang terpakai di browser (semua kunci alamat ini). */
+export async function ruangTerpakai() {
+  let karakter = 0;
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    karakter += (k ?? '').length + (localStorage.getItem(k) ?? '').length;
+  }
+  return { terpakaiKB: Math.round(karakter / 1024), batasKB: BATAS_KB };
+}
+
+/**
+ * Pindahkan data format lama ('input_current') ke format per bulan.
+ * Mengembalikan periode yang dipindahkan, atau null bila tidak ada yang dipindahkan.
+ */
 export async function migrasiLama() {
-  return null;
+  const mentah = localStorage.getItem(KUNCI_LAMA);
+  if (!mentah) return null;
+
+  let d;
+  try { d = JSON.parse(mentah); } catch (_) { return null; }
+  if (!d || !Array.isArray(d.rows) || d.rows.length === 0) return null;
+
+  let periode = periodeValid(d.periode) ? d.periode : null;
+  if (!periode) {
+    const hitung = new Map();
+    for (const r of d.rows) {
+      const p = String(r.tanggal ?? '').slice(0, 7);
+      if (periodeValid(p)) hitung.set(p, (hitung.get(p) ?? 0) + 1);
+    }
+    periode = [...hitung.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  }
+  if (!periode) return null;
+  if (bacaMeta(periode)) return null;        // bulan itu sudah ada di format baru: jangan ditimpa
+
+  try {
+    await simpanPeriode(
+      { periode, tanggalTarik: d.tanggalTarik ?? null, rows: d.rows },
+      { disimpanPada: d.disimpanPada },
+    );
+  } catch (e) {
+    console.warn('Migrasi data lama gagal, data lama dibiarkan:', e);
+    return null;
+  }
+  localStorage.removeItem(KUNCI_LAMA);
+  return periode;
 }
