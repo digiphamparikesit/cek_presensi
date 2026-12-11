@@ -31,7 +31,8 @@ export const KOLOM_PRESENSI = [
 ];
 const WAJIB_PRAKTIS = ['nip', 'nama', 'tanggal', 'jadwal masuk', 'jam masuk',
   'jadwal keluar', 'jam keluar', 'status', 'potongan'];
-const WAJIB_PRESENSI = ['nama', 'tanggal', 'nama shift', 'scan masuk', 'scan keluar'];
+const WAJIB_PRESENSI = ['nama', 'tanggal', 'nama shift', 'jadwal masuk', 'scan masuk',
+  'jadwal keluar', 'scan keluar'];
 
 const ALIAS = { tgl: 'tanggal', group: 'group shift', shift: 'nama shift' };
 
@@ -163,6 +164,13 @@ function bersihJam(v) {
   return s === '' || s === '-' ? null : s;
 }
 
+// Keterangan teks dari aplikasi RS pada kolom jam, mis. "tanpa tap pulang" (PRAKTIS, status PSW4).
+// Disimpan terpisah dari jam supaya tetap tampil, dan tidak dibaca sebagai "jam tidak terbaca".
+export function ambilKeterangan(v) {
+  const s = String(v ?? '').trim();
+  return /^tanpa\s+tap/i.test(s) ? s : null;
+}
+
 function angkaPotongan(v, lapor, contoh) {
   const s = String(v ?? '').replace('%', '').replace(',', '.').trim();
   if (s === '' || s === '-') return 0;
@@ -228,14 +236,17 @@ function ubahPraktis(data, lapor) {
     ada.add(kunci);
 
     const contoh = `${nama} ${tanggal}`;
+    const ketMasuk = ambilKeterangan(o['jam masuk']);
+    const ketKeluar = ambilKeterangan(o['jam keluar']);
     const rec = {
       nip, nama, tanggal,
       unor: o['unor'] || '-',
       group: o['group shift'] || '-',
       jadwalMasuk: bersihJam(o['jadwal masuk']),
-      masuk: bersihJam(o['jam masuk']),
+      masuk: ketMasuk ? null : bersihJam(o['jam masuk']),
       jadwalKeluar: bersihJam(o['jadwal keluar']),
-      keluar: bersihJam(o['jam keluar']),
+      keluar: ketKeluar ? null : bersihJam(o['jam keluar']),
+      ketMasuk, ketKeluar,
       status: o['status'] || '-',
       potongan: angkaPotongan(o['potongan'], lapor, contoh),
     };
@@ -306,24 +317,38 @@ function ubahPresensi(data, praktis, opsi, lapor) {
       shiftKode = 'LIBUR';
     } else {
       shiftKode = normalisasiShiftNama(shiftNama);
+      if (shiftKode == null) {
+        lapor.tambah('peringatan', 'shift-tak-dikenal',
+          'PRESENSI: nama shift tidak ada di SHIFT_MAP (config.js)', shiftNama || '(kosong)');
+      }
     }
 
     const contoh = `${nama} ${tanggal}`;
     let rec;
     if (shiftKode === 'LIBUR') {
-      // Hari libur: scan sisa shift malam sebelumnya tidak dipakai.
+      // Hari libur: jadwal dikosongkan. Bila scan MASUK berupa jam sungguhan, staf ternyata masuk
+      // (mis. tukar shift): scan dipertahankan dan ditandai K8 di perhitungan. Bila tidak, scan
+      // keluar yang tersisa adalah sisa shift malam kemarin dan dibersihkan.
+      const masukNyata = normalisasiJam(bersihJam(o['scan masuk'])) != null;
       rec = {
         nip, nama, namaBersih: nb, tanggal, shiftNama, shiftKode,
         jadwalMasuk: null, jadwalKeluar: null,
-        masuk: 'Libur Rutin', keluar: 'Libur Rutin',
+        masuk: masukNyata ? bersihJam(o['scan masuk']) : 'Libur Rutin',
+        keluar: masukNyata ? bersihJam(o['scan keluar']) : 'Libur Rutin',
       };
+      if (masukNyata) {
+        for (const f of ['masuk', 'keluar']) cekJam(rec[f], lapor, 'PRESENSI', `${nama} ${tanggal}`);
+      }
     } else {
+      const ketMasuk = ambilKeterangan(o['scan masuk']);
+      const ketKeluar = ambilKeterangan(o['scan keluar']);
       rec = {
         nip, nama, namaBersih: nb, tanggal, shiftNama, shiftKode,
         jadwalMasuk: bersihJam(o['jadwal masuk']),
         jadwalKeluar: bersihJam(o['jadwal keluar']),
-        masuk: bersihJam(o['scan masuk']),
-        keluar: bersihJam(o['scan keluar']),
+        masuk: ketMasuk ? null : bersihJam(o['scan masuk']),
+        keluar: ketKeluar ? null : bersihJam(o['scan keluar']),
+        ketMasuk, ketKeluar,
       };
       for (const f of ['jadwalMasuk', 'masuk', 'jadwalKeluar', 'keluar']) {
         cekJam(rec[f], lapor, 'PRESENSI', contoh);
@@ -441,12 +466,16 @@ export function prosesTempelan(teksPraktis, teksPresensi, opsi = {}) {
         potongan: p ? p.potongan : 0,
         unor: inf.unor,
         group_shift: inf.group,
+        ketMasuk: p ? (p.ketMasuk ?? null) : null,
+        ketKeluar: p ? (p.ketKeluar ?? null) : null,
       },
       presensi: {
         masuk: r ? r.masuk : null,
         keluar: r ? r.keluar : null,
         jadwalMasuk: r ? r.jadwalMasuk : null,
         jadwalKeluar: r ? r.jadwalKeluar : null,
+        ketMasuk: r ? (r.ketMasuk ?? null) : null,
+        ketKeluar: r ? (r.ketKeluar ?? null) : null,
       },
     });
 
