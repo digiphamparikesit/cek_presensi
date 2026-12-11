@@ -76,6 +76,11 @@ body {
   background: #fef2f2; color: #991b1b;
 }
 
+/* kotak centang "hanya yang perlu dicek" */
+.cek { display: flex; align-items: center; gap: 6px; height: 32px; font-size: 13px; color: #334155; cursor: pointer; }
+.cek input { width: 15px; height: 15px; }
+.cek-ket { color: #64748b; font-size: 12px; }
+
 /* ---------- Isi ---------- */
 .isi { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 4px 24px 16px; }
 .kosong {
@@ -140,6 +145,7 @@ td.g-oranye { color: #c2410c; }
 td.g-merah  { color: #b91c1c; }
 td.g-abu    { color: #475569; }
 td.g-ungu   { color: #6d28d9; }
+td.g-teal   { color: #0f766e; }
 td.tak-ada  { padding: 36px; text-align: center; color: #94a3b8; }
 
 /* baris jumlah menempel di bawah */
