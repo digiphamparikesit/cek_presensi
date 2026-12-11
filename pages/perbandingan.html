@@ -11,6 +11,7 @@
   <nav class="menu-utama" aria-label="Menu utama">
     <span class="merek">Analisa Kehadiran</span>
     <a href="dashboard.html">Dashboard</a>
+    <a href="temuan.html">Temuan</a>
     <a href="perbandingan.html" aria-current="page">Perbandingan</a>
     <a href="input.html">Input data</a>
   </nav>
@@ -39,6 +40,7 @@
     <button class="chip active" data-filter="all">Semua</button>
     <button class="chip" data-filter="konflik">⚠️ Hanya Konflik</button>
     <button class="chip" data-filter="non-hadir">Non-Hadir</button>
+    <button class="chip" data-filter="koreksi">✎ Dikoreksi</button>
     <input type="text" id="searchInput" placeholder="Cari tanggal (mis. 02, 2026-11-15)...">
     <div class="spacer"></div>
     <a class="link-input" href="input.html">Input data</a>
@@ -53,6 +55,8 @@
     <span><span class="swatch" style="background:#f3f4f6;border-color:#94a3b8"></span>Kosong</span>
     <span><span class="swatch" style="background:#dbeafe;border-color:#3b82f6"></span>Override Manual</span>
     <span><span class="swatch" style="background:#ede9fe;border-color:#8b5cf6"></span>No Record</span>
+    <span><span class="swatch" style="background:#ffe4e6;border-color:#f43f5e"></span>Tanpa tap pulang/masuk (PRAKTIS)</span>
+    <span><span class="swatch" style="background:#ccfbf1;border-color:#14b8a6"></span>Jam dikoreksi</span>
     <span><span class="swatch" style="background:#f59e0b"></span>Baris berisi konflik</span>
   </div>
 
@@ -61,7 +65,7 @@
 
   <!-- Tabel -->
   <div class="table-wrap">
-    <table class="perbandingan">
+    <table class="perbandingan" id="tabelUtama">
       <thead>
         <tr class="group">
           <th rowspan="2">Tgl</th>
@@ -72,6 +76,7 @@
           <th rowspan="2">Status</th>
           <th rowspan="2">Pot.</th>
           <th rowspan="2">Konflik</th>
+          <th rowspan="2" class="kol-aksi">Aksi</th>
         </tr>
         <tr class="group">
           <th class="kolom-praktis">Masuk</th>
@@ -89,6 +94,5 @@
   <div class="info-audit" id="auditInfo"></div>
 
   <script type="module" src="../js/ui/perbandinganUI.js"></script>
-  <script type="module" src="../js/ui/kapasitasUI.js"></script>
 </body>
 </html>
