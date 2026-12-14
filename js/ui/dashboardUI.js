@@ -17,6 +17,7 @@ import {
 } from '../core/penyimpanan.js';
 import { prosesBaris, ringkasBaris } from '../core/hitung.js';
 import { bangunPetaShift } from '../core/jadwal.js';
+import { wajibAdmin, keluar } from '../core/supabase.js';
 
 const $ = id => document.getElementById(id);
 
@@ -371,6 +372,10 @@ function tampilKosong() {
 }
 
 async function init() {
+  // Penjaga login: harus paling awal. Bila bukan admin, pindah ke login.html.
+  if (!(await wajibAdmin())) return;
+  $('btnKeluar')?.addEventListener('click', keluar);
+
   renderJudul();
   await migrasiLama();
   state.daftar = await daftarPeriode();
