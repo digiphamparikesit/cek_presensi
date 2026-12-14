@@ -15,6 +15,7 @@ import {
   migrasiLama,
   namaPeriode,
 } from '../core/penyimpanan.js';
+import { wajibAdmin } from '../core/supabase.js';
 
 const $ = id => document.getElementById(id);
 
@@ -254,6 +255,7 @@ async function hapusPenuh() {
 // Inisialisasi
 // ------------------------------------------------------------
 async function init() {
+  if (!(await wajibAdmin())) return;
   $('txtPraktis').addEventListener('input', tempelanBerubah);
   $('txtPresensi').addEventListener('input', tempelanBerubah);
   $('chkNip').addEventListener('change', tempelanBerubah);
@@ -280,6 +282,7 @@ async function init() {
 
 init().catch(e => {
   console.error(e);
+  document.body.hidden = false;
   $('tersimpan').className = 'tersimpan rusak';
   $('tersimpan').textContent = 'Penyimpanan browser tidak bisa dibaca. Buka halaman di jendela biasa (bukan mode privat).';
 });
