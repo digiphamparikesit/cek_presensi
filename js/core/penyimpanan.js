@@ -234,6 +234,65 @@ export async function hapusKoreksi(nip, tanggal) {
   return true;
 }
 
+// ------------------------------------------------------------
+// Hapus satu pegawai dari satu bulan (dipakai Dashboard)
+// Menghapus data bulan itu milik pegawai tersebut, beserta override dan koreksi jamnya
+// PADA BULAN ITU SAJA. Bulan lain dan pegawai lain tidak disentuh.
+// ------------------------------------------------------------
+const KUNCI_OVERRIDE = 'overrides_per_nip';
+const dalamBulan = periode => tanggal => String(tanggal).startsWith(periode + '-');
+
+/** Yang akan ikut terhapus, untuk ditampilkan di dialog konfirmasi. */
+export async function dampakHapusPegawai(periode, nip) {
+  const data = await muatPeriode(periode);
+  const baris = data ? data.rows.filter(r => r.nip === nip) : [];
+  const [override, koreksi] = await Promise.all([muatSemuaOverride(), muatSemuaKoreksi()]);
+  return {
+    nama: baris[0]?.nama ?? null,
+    hari: baris.length,
+    override: Object.keys(override[nip] ?? {}).filter(dalamBulan(periode)).length,
+    koreksi: Object.keys(koreksi[nip] ?? {}).filter(dalamBulan(periode)).length,
+  };
+}
+
+function buangDariPeta(peta, nip, periode) {
+  const bulanIni = dalamBulan(periode);
+  const tanggal = Object.keys(peta[nip] ?? {}).filter(bulanIni);
+  tanggal.forEach(t => { delete peta[nip][t]; });
+  if (peta[nip] && Object.keys(peta[nip]).length === 0) delete peta[nip];
+  return tanggal.length;
+}
+
+/**
+ * Hapus pegawai dari satu bulan. Bila dialah pegawai terakhir, bulan itu ikut terhapus.
+ * Urutan aman: data ditulis dulu; bila gagal, override dan koreksi belum disentuh.
+ */
+export async function hapusPegawaiDariPeriode(periode, nip) {
+  const data = await muatPeriode(periode);
+  if (!data) throw new Error('Data bulan itu tidak bisa dibaca');
+  const sisa = data.rows.filter(r => r.nip !== nip);
+  const hari = data.rows.length - sisa.length;
+  if (hari === 0) throw new Error('Pegawai itu tidak ada pada bulan tersebut');
+
+  const periodeHabis = sisa.length === 0;
+  if (periodeHabis) {
+    await hapusPeriode(periode);
+  } else {
+    const disimpanPada = bacaMeta(periode)?.disimpanPada;       // waktu tempelan asli dipertahankan
+    await simpanPeriode({ ...data, rows: sisa }, { disimpanPada });
+  }
+
+  const override = await muatSemuaOverride();
+  const nOverride = buangDariPeta(override, nip, periode);
+  if (nOverride) localStorage.setItem(KUNCI_OVERRIDE, JSON.stringify(override));
+
+  const koreksi = await muatSemuaKoreksi();
+  const nKoreksi = buangDariPeta(koreksi, nip, periode);
+  if (nKoreksi) localStorage.setItem(KUNCI_KOREKSI, JSON.stringify(koreksi));
+
+  return { hari, override: nOverride, koreksi: nKoreksi, periodeHabis };
+}
+
 /** Perkiraan ruang yang terpakai di browser (semua kunci alamat ini). */
 export async function ruangTerpakai() {
   let karakter = 0;
