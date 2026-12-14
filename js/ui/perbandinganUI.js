@@ -5,7 +5,7 @@
 // dan ada pemilih periode.
 // ============================================================
 
-import { SRI_UTAMI, SRI_UTAMI_ROWS } from '../data/dummy-sri-utami.js';
+import { DEMO_PEGAWAI, DEMO_ROWS } from '../data/demo-contoh.js';
 import { kosong, normalisasiJam } from '../core/normalize.js';
 import { adalahNoRecord } from '../core/norecord.js';
 import { bukaDialogKoreksi } from './dialogKoreksi.js';
@@ -124,16 +124,16 @@ function susunDariData(data, nipMinta) {
 function muatDummy() {
   return {
     source: {
-      rows: SRI_UTAMI_ROWS,
-      meta: { ...SRI_UTAMI },
+      rows: DEMO_ROWS,
+      meta: { ...DEMO_PEGAWAI },
       mode: 'dummy',
     },
     allPegawai: [{
-      nip: SRI_UTAMI.nip,
-      nama: SRI_UTAMI.nama,
-      jumlahBaris: SRI_UTAMI_ROWS.length,
-      unor: SRI_UTAMI.unor,
-      groupShift: SRI_UTAMI.groupShift,
+      nip: DEMO_PEGAWAI.nip,
+      nama: DEMO_PEGAWAI.nama,
+      jumlahBaris: DEMO_ROWS.length,
+      unor: DEMO_PEGAWAI.unor,
+      groupShift: DEMO_PEGAWAI.groupShift,
     }],
   };
 }
@@ -254,7 +254,7 @@ function tanggalOverrideBulanIni() {
 // ============================================================
 // Peta shift dipelajari dari SELURUH pegawai bulan yang dibuka (bukan hanya pegawai aktif)
 function perbaruiPetaShift() {
-  state.petaShift = bangunPetaShift(state.dataPeriode?.rows ?? SRI_UTAMI_ROWS);
+  state.petaShift = bangunPetaShift(state.dataPeriode?.rows ?? DEMO_ROWS);
 }
 
 function prosesSemua() {
@@ -320,7 +320,7 @@ function renderModeBadge() {
   } else {
     el.className = 'mode-badge dummy';
     el.textContent = '◆ DEMO';
-    el.title = 'Data dummy SRI UTAMI';
+    el.title = 'Data contoh (fiktif)';
   }
 }
 
@@ -365,7 +365,7 @@ function renderAudit() {
   const m = state.source.meta;
   document.getElementById('auditInfo').textContent =
     state.source.mode === 'dummy'
-      ? 'Data DEMO: SRI UTAMI (November 2026) — dari file PRAKTIS + PRESENSI asli.'
+      ? 'Data DEMO: data contoh fiktif (November 2026). Tempel data sungguhan di halaman Input data.'
       : `Data LIVE · ${m.nama} (${m.nip}) · periode ${m.periode} · ` +
         `data sampai ${m.tanggalTarik ?? '-'}. Sumber: tempelan Excel (halaman Input data).`;
 }
