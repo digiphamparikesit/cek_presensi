@@ -3,6 +3,7 @@
 // Halaman perbandingan dengan navigasi multi-pegawai.
 // Modul 10a: data dibaca per bulan lewat js/core/penyimpanan.js
 // dan ada pemilih periode.
+// Data, override manual, dan koreksi jam tersimpan di Supabase.
 // ============================================================
 
 import { DEMO_PEGAWAI, DEMO_ROWS } from '../data/demo-contoh.js';
@@ -17,17 +18,12 @@ import {
   muatSemuaKoreksi,
   simpanKoreksi,
   hapusKoreksi,
-  muatSemuaOverride,          // baris baru
-  simpanOverridePegawai,      // baris baru
+  muatSemuaOverride,
+  simpanOverridePegawai,
 } from '../core/penyimpanan.js';
 import { prosesBaris, ringkasBaris } from '../core/hitung.js';
 import { bangunPetaShift } from '../core/jadwal.js';
 import { wajibAdmin } from '../core/supabase.js';
-
-// ============================================================
-// KONSTANTA
-// ============================================================
-const OVERRIDE_KEY = 'overrides_per_nip';
 
 // ============================================================
 // STATE
@@ -152,7 +148,7 @@ function terapkanSumber(fresh) {
   state.source     = fresh.source;
   state.allPegawai = fresh.allPegawai;
 
-  // Muat override pegawai baru (dari memori atau localStorage)
+  // Muat override pegawai baru (dari memori; semuanya dimuat dari Supabase saat halaman dibuka)
   state.overrides = state.allOverrides[state.source.meta.nip] ?? {};
 
   // Reset filter lokal
@@ -189,21 +185,8 @@ function terapkanSumber(fresh) {
 function pindahPegawai(nipBaru) {
   if (!nipBaru || nipBaru === state.source.meta?.nip) return;
 
-  // Simpan override pegawai lama
-  if (state.source.meta?.nip) {
-    state.allOverrides[state.source.meta.nip] = state.overrides;
-  }
-  async function persistOverrides() {
-  const nip = state.source.meta?.nip;
-  if (!nip || state.source.mode !== 'live') return;     // data DEMO tidak disimpan
-  state.allOverrides[nip] = state.overrides;
-  try {
-    await simpanOverridePegawai(nip, state.overrides);
-  } catch (e) {
-    console.error(e);
-    alert('Gagal menyimpan override: ' + (e.message || e));
-  }
-}
+  // Simpan override pegawai lama (berjalan di latar belakang; data pegawai lama sudah disalin)
+  persistOverrides();
 
   terapkanSumber(muatSumberData(nipBaru));
 }
@@ -223,10 +206,7 @@ async function gantiPeriode(periode) {
   }
 
   // Simpan override pegawai aktif sebelum pindah
-  if (state.source.meta?.nip) {
-    state.allOverrides[state.source.meta.nip] = state.overrides;
-  }
-  persistOverrides();
+  await persistOverrides();
 
   const nipSekarang = state.source.meta?.nip;
   state.dataPeriode = data;
@@ -236,24 +216,18 @@ async function gantiPeriode(periode) {
 }
 
 // ============================================================
-// PERSIST OVERRIDE
+// PERSIST OVERRIDE (Supabase)
 // ============================================================
-function loadOverrides() {
+async function persistOverrides() {
+  const nip = state.source.meta?.nip;
+  if (!nip || state.source.mode !== 'live') return;     // data DEMO tidak disimpan
+  state.allOverrides[nip] = state.overrides;
   try {
-    return JSON.parse(localStorage.getItem(OVERRIDE_KEY) || '{}');
-  } catch {
-    return {};
+    await simpanOverridePegawai(nip, state.overrides);
+  } catch (e) {
+    console.error(e);
+    alert('Gagal menyimpan override: ' + (e.message || e));
   }
-}
-
-function persistOverrides() {
-  // Pastikan override pegawai aktif ikut tersimpan
-  if (state.source.meta?.nip) {
-    state.allOverrides[state.source.meta.nip] = state.overrides;
-  }
-  try {
-    localStorage.setItem(OVERRIDE_KEY, JSON.stringify(state.allOverrides));
-  } catch (_) { /* kuota penuh — abaikan */ }
 }
 
 // Tanggal-tanggal override milik bulan yang sedang dibuka (untuk Reset)
@@ -329,7 +303,7 @@ function renderModeBadge() {
   if (state.source.mode === 'live') {
     el.className = 'mode-badge live';
     el.textContent = '● LIVE';
-    el.title = 'Data dari tempelan Excel (tersimpan di browser)';
+    el.title = 'Data dari tempelan Excel (tersimpan di database)';
   } else {
     el.className = 'mode-badge dummy';
     el.textContent = '◆ DEMO';
@@ -451,7 +425,7 @@ function applyFilter(rows) {
       const tgl = r.tanggal;
       const match = tgl.includes(state.search) ||
                     tgl.slice(8, 10) === state.search ||
-                    r.shiftNama.toLowerCase().includes(state.search.toLowerCase());
+                    (r.shiftNama ?? '').toLowerCase().includes(state.search.toLowerCase());
       if (!match) return false;
     }
     if (state.filter === 'konflik')   return r.konflik.length > 0;
@@ -784,7 +758,7 @@ function setupSelector() {
 // ============================================================
 async function init() {
   if (!(await wajibAdmin())) return;
-  await migrasiLama();     // pindahkan data format lama bila ada
+  await migrasiLama();     // tidak melakukan apa-apa lagi; dibiarkan agar impor tetap valid
 
   const params = new URLSearchParams(location.search);
   const nipUrl = params.get('nip');
@@ -817,6 +791,7 @@ async function init() {
 
 init().catch(e => {
   console.error(e);
+  document.body.hidden = false;                 // agar pesan galat tetap terlihat
   const el = document.getElementById('auditInfo');
   if (el) el.textContent = 'Halaman gagal dimuat. Buka Console (F12) untuk melihat penyebabnya.';
 });
