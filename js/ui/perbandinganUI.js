@@ -771,6 +771,7 @@ function setupSelector() {
 // INISIALISASI
 // ============================================================
 async function init() {
+  if (!(await wajibAdmin())) return;
   await migrasiLama();     // pindahkan data format lama bila ada
 
   const params = new URLSearchParams(location.search);
