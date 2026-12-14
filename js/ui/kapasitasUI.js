@@ -7,6 +7,7 @@
 // ============================================================
 
 import { supabase, sesi, keluar } from '../core/supabase.js';
+import { wajibAdmin } from '../core/supabase.js';
 
 const BATAS_MB = 500;                 // paket Free Supabase. Ubah bila paket berubah.
 const MB = 1024 * 1024;
@@ -95,6 +96,7 @@ function pasangTombolKeluar(sesiAktif) {
 }
 
 async function init() {
+  if (!(await wajibAdmin())) return;
   const sesiAktif = await sesi();
   if (!sesiAktif) return;               // belum login: tidak menampilkan apa pun
   pasangGaya();
