@@ -17,6 +17,8 @@ import {
   muatSemuaKoreksi,
   simpanKoreksi,
   hapusKoreksi,
+  muatSemuaOverride,          // baris baru
+  simpanOverridePegawai,      // baris baru
 } from '../core/penyimpanan.js';
 import { prosesBaris, ringkasBaris } from '../core/hitung.js';
 import { bangunPetaShift } from '../core/jadwal.js';
@@ -191,7 +193,17 @@ function pindahPegawai(nipBaru) {
   if (state.source.meta?.nip) {
     state.allOverrides[state.source.meta.nip] = state.overrides;
   }
-  persistOverrides();
+  async function persistOverrides() {
+  const nip = state.source.meta?.nip;
+  if (!nip || state.source.mode !== 'live') return;     // data DEMO tidak disimpan
+  state.allOverrides[nip] = state.overrides;
+  try {
+    await simpanOverridePegawai(nip, state.overrides);
+  } catch (e) {
+    console.error(e);
+    alert('Gagal menyimpan override: ' + (e.message || e));
+  }
+}
 
   terapkanSumber(muatSumberData(nipBaru));
 }
@@ -787,7 +799,7 @@ async function init() {
   const fresh = muatSumberData(nipUrl);
   state.source       = fresh.source;
   state.allPegawai   = fresh.allPegawai;
-  state.allOverrides = loadOverrides();
+  state.allOverrides = await muatSemuaOverride();
   state.koreksi      = await muatSemuaKoreksi();
   state.overrides    = state.allOverrides[state.source.meta.nip] ?? {};
 
