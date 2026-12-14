@@ -29,11 +29,16 @@ export async function adalahAdmin() {
   return !error && data === true;
 }
 
-/** Panggil di awal setiap halaman: bila belum login, pindah ke login.html. */
-export async function wajibLogin() {
-  if (!(await sesi())) {
-    location.href = 'login.html';
-    return false;
+/** Panggil di awal setiap halaman selain login. Bila belum login atau bukan admin, pindah ke login.html. */
+export async function wajibAdmin() {
+  try {
+    if ((await sesi()) && (await adalahAdmin())) {
+      document.body.hidden = false;
+      return true;
+    }
+  } catch (e) {
+    console.error(e);
   }
-  return true;
+  location.replace('login.html');
+  return false;
 }
