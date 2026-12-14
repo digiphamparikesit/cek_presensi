@@ -81,6 +81,16 @@ body {
 .cek input { width: 15px; height: 15px; }
 .cek-ket { color: #64748b; font-size: 12px; }
 
+/* tombol Mode Hapus dan pesan hasil penghapusan */
+.btn-mode-hapus { color: #b91c1c; border-color: #fca5a5; }
+.btn-mode-hapus:hover:not(:disabled) { background: #fef2f2; border-color: #ef4444; color: #b91c1c; }
+.btn-mode-hapus.on { background: #fee2e2; border-color: #ef4444; color: #991b1b; }
+.berhasil {
+  flex: 0 0 auto; margin: 6px 24px 0; padding: 8px 12px;
+  border: 1px solid #a7f3d0; border-left: 4px solid #10b981; border-radius: 6px;
+  background: #ecfdf5; color: #065f46;
+}
+
 /* ---------- Isi ---------- */
 .isi { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 4px 24px 16px; }
 .kosong {
@@ -148,6 +158,14 @@ td.g-ungu   { color: #6d28d9; }
 td.g-teal   { color: #0f766e; }
 td.tak-ada  { padding: 36px; text-align: center; color: #94a3b8; }
 
+/* kolom Aksi (tombol Hapus) hanya tampil saat Mode Hapus ON */
+table.dash:not(.mode-hapus) .kol-hapus { display: none; }
+.btn-hapus {
+  padding: 3px 10px; border: 1px solid #fca5a5; border-radius: 6px; background: #fff;
+  font: inherit; font-size: 12px; font-weight: 600; color: #b91c1c; cursor: pointer;
+}
+.btn-hapus:hover { background: #fef2f2; border-color: #ef4444; }
+
 /* baris jumlah menempel di bawah */
 table.dash tfoot td {
   position: sticky; bottom: 0; z-index: 2;
@@ -160,7 +178,7 @@ table.dash tfoot td.rata { font-weight: 600; color: #475569; }
 /* ---------- Layar kecil ---------- */
 @media (max-width: 768px) {
   .menu-utama, .topbar, .filter, .info, .isi { padding-left: 12px; padding-right: 12px; }
-  .pesan { margin-left: 12px; margin-right: 12px; }
+  .pesan, .berhasil { margin-left: 12px; margin-right: 12px; }
   .isian { flex: 1 1 120px; }
   .isian select { max-width: none; width: 100%; }
   .isian-cari { flex-basis: 100%; max-width: none; }
