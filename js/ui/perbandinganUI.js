@@ -20,6 +20,7 @@ import {
 } from '../core/penyimpanan.js';
 import { prosesBaris, ringkasBaris } from '../core/hitung.js';
 import { bangunPetaShift } from '../core/jadwal.js';
+import { wajibAdmin } from '../core/supabase.js';
 
 // ============================================================
 // KONSTANTA
