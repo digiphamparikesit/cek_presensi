@@ -152,8 +152,8 @@ body {
 .legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 16px;
-  padding: 8px 24px;
+  gap: 12px;
+  padding: 4px 24px;
   font-size: 12px;
   color: #475569;
 }
@@ -199,28 +199,29 @@ body {
 /* ---------- Summary ---------- */
 .summary {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
-  gap: 10px;
-  padding: 8px 24px 16px;
+  grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+  gap: 6px;
+  padding: 6px 24px 10px;
 }
 .card {
   background: #fff;
   border: 1px solid #e2e8f0;
   border-left: 4px solid #94a3b8;
   border-radius: 8px;
-  padding: 10px 12px;
+  padding: 5px 8px;
+    border-left: 3px solid #94a3b8;
   box-shadow: 0 1px 2px rgba(0,0,0,0.04);
 }
 .card .label {
-  font-size: 11px;
+  font-size: 9.5px;
   font-weight: 600;
   letter-spacing: 0.02em;
   text-transform: uppercase;
   color: #64748b;
 }
 .card .value {
-  margin-top: 4px;
-  font-size: 22px;
+  margin-top: 2px;
+  font-size: 16px;
   font-weight: 700;
   line-height: 1.1;
   color: #0f172a;
@@ -366,11 +367,11 @@ table.perbandingan thead tr:last-child th:nth-child(odd) {
   .summary {
     padding-left: 12px;
     padding-right: 12px;
-    grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
-    gap: 8px;
+    grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
+    gap: 6px;
   }
   .card .value {
-    font-size: 18px;
+    font-size: 15px;
   }
   .table-wrap {
     margin-left: 12px;
