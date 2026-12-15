@@ -51,6 +51,18 @@ function hhmm(menit) {
 
 const bertanda = n => (n > 0 ? '+' : '') + Math.round(n);
 
+/** Kode izin pada baris ini: 'CUTI' | 'SAKIT' | 'SKT' | 'IZIN' | '' */
+export function kodeIzinBaris(row) {
+  const p = row?.praktis ?? {};
+  const r = row?.presensi ?? {};
+  const teks = [
+    row?.shiftKode, row?.shiftNama,
+    p.jadwalMasuk, p.jadwalKeluar,
+    r.jadwalMasuk, r.jadwalKeluar,
+  ].filter(v => v != null && v !== '').join(' ').toUpperCase();
+  return teks.match(/\b(CUTI|SAKIT|SKT|IZIN)\b/)?.[1] ?? '';
+}
+
 function uraikanJadwal(masuk, keluar) {
   if (masuk == null && keluar == null) return 'libur/tanpa jadwal';
   return `${masuk != null ? hhmm(masuk) : '?'}–${keluar != null ? hhmm(keluar) : '?'}`;
@@ -131,6 +143,8 @@ export function deteksiJadwal({ row, hasilMasuk, hasilKeluar, petaShift }) {
     return temuan;
   }
 
+  // Hari cuti/sakit/izin: tidak ada jam jadwal yang bisa dibandingkan, lewati K6 dan K7
+  if (kodeIzinBaris(row)) return temuan;
   const pm = keMenit(p.jadwalMasuk), pk = keMenit(p.jadwalKeluar);
   const rm = keMenit(r.jadwalMasuk), rk = keMenit(r.jadwalKeluar);
 
