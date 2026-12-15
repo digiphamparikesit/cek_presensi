@@ -9,12 +9,24 @@ import { hitungStatus, hitungMenitTelat, hitungMenitCepat } from './status.js';
 import { DEFAULT_RULES } from '../config.js';
 import { normalisasiJam } from './normalize.js';
 import { analisaNoRecord } from './norecord.js';
-import { deteksiJadwal } from './jadwal.js';
+import { deteksiJadwal, kodeIzinBaris } from './jadwal.js';
 
 /** Status yang punya hitungan sendiri di kartu ringkasan / kolom dashboard. */
-export const STATUS_DIHITUNG = ['HN', 'TL1', 'TL2', 'TL3', 'TL4', 'PSW1', 'PSW2', 'PSW3', 'PSW4', 'TMK', 'LIBUR'];
+export const STATUS_DIHITUNG = [
+  'HN', 'TL1', 'TL2', 'TL3', 'TL4', 'PSW1', 'PSW2', 'PSW3', 'PSW4',
+  'TMK', 'LIBUR', 'CUTI', 'SKT', 'IZIN', 'DL',
+];
+
+// Status yang memang tidak punya scan, sehingga K1 tidak relevan
+const TANPA_SCAN = ['LIBUR', 'CUTI', 'SKT', 'IZIN', 'DL'];
 
 const hhmmDari = jam => (jam ? String(jam).slice(0, 5) : null);
+
+function keteranganIzin(row) {
+  const p = row.praktis ?? {};
+  const r = row.presensi ?? {};
+  return [kodeIzinBaris(row), p.keterangan, r.keterangan].filter(Boolean).join(' ');
+}
 
 /**
  * Keadaan koreksi dibanding data terbaru (membandingkan sampai menit):
@@ -112,6 +124,7 @@ export function prosesBaris(row, overridePeg = {}, sekarang = new Date(), kontek
     menitCepat,
     shiftKode,
     shiftSelesai,
+    keterangan: keteranganIzin(row),
     aturan: DEFAULT_RULES,
   });
 
@@ -128,7 +141,7 @@ export function prosesBaris(row, overridePeg = {}, sekarang = new Date(), kontek
       potonganFinal: statusFinal.potongan,
     }),
     ...deteksiJadwal({ row, hasilMasuk, hasilKeluar, petaShift: konteks.petaShift }),
-  ];
+  ].filter(k => !(k.kode === 'K1' && TANPA_SCAN.includes(statusFinal.kode)));
 
   return {
     ...row,
