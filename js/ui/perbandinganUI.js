@@ -4,9 +4,12 @@
 // Modul 10a: data dibaca per bulan lewat js/core/penyimpanan.js
 // dan ada pemilih periode.
 // Data, override manual, dan koreksi jam tersimpan di Supabase.
+//
+// Pembaruan: bila data bulan tidak terbaca, halaman tidak lagi diam-diam
+// memakai data DEMO. Alasannya ditampilkan di kotak catatan di atas tabel.
+// Berkas data contoh (demo-contoh.js) juga tidak lagi wajib ada.
 // ============================================================
 
-import { DEMO_PEGAWAI, DEMO_ROWS } from '../data/demo-contoh.js';
 import { kosong, normalisasiJam } from '../core/normalize.js';
 import { adalahNoRecord } from '../core/norecord.js';
 import { bukaDialogKoreksi } from './dialogKoreksi.js';
@@ -24,6 +27,22 @@ import {
 import { prosesBaris, ringkasBaris } from '../core/hitung.js';
 import { bangunPetaShift } from '../core/jadwal.js';
 import { wajibAdmin } from '../core/supabase.js';
+
+// Data contoh bersifat opsional: bila berkasnya tidak ada (misalnya tidak ikut ter-upload
+// ke GitHub), halaman tetap berjalan dan memberi tahu hal itu.
+let DEMO_PEGAWAI = {
+  nip: '-', nama: '(data contoh tidak tersedia)', opd: '-', unor: '-', groupShift: '-', periode: '-',
+};
+let DEMO_ROWS = [];
+let demoTersedia = true;
+try {
+  const demo = await import('../data/demo-contoh.js');
+  DEMO_PEGAWAI = demo.DEMO_PEGAWAI;
+  DEMO_ROWS = demo.DEMO_ROWS;
+} catch (e) {
+  demoTersedia = false;
+  console.warn('Berkas js/data/demo-contoh.js tidak bisa dimuat; data contoh dimatikan.', e);
+}
 
 // ============================================================
 // STATE
@@ -64,7 +83,42 @@ const state = {
 
   // Koreksi jam manual semua pegawai: { nip: { tanggal: { masuk, keluar, catatan, asal } } }
   koreksi: {},
+
+  // Catatan untuk pengguna tentang keadaan data: [{ tingkat: 'galat'|'info', teks }]
+  catatan: [],
 };
+
+// ============================================================
+// CATATAN DATA (kotak di atas tabel)
+// ============================================================
+function tambahCatatan(tingkat, teks) {
+  state.catatan.push({ tingkat, teks });
+}
+
+function pesanGalat(e) {
+  return String(e?.message ?? e ?? 'tidak diketahui');
+}
+
+function renderCatatan() {
+  let kotak = document.getElementById('catatanData');
+  if (!kotak) {
+    // perbandingan.html versi lama tidak punya kotak ini: buat sendiri sebelum ringkasan
+    kotak = document.createElement('div');
+    kotak.id = 'catatanData';
+    kotak.setAttribute('role', 'status');
+    const acuan = document.getElementById('summary');
+    if (acuan?.parentNode) acuan.parentNode.insertBefore(kotak, acuan);
+    else document.body.prepend(kotak);
+  }
+  kotak.hidden = state.catatan.length === 0;
+  kotak.innerHTML = state.catatan.map(c => {
+    const galat = c.tingkat === 'galat';
+    const gaya = galat
+      ? 'background:#fee2e2;border:1px solid #ef4444;color:#7f1d1d'
+      : 'background:#fef3c7;border:1px solid #f59e0b;color:#78350f';
+    return `<div style="${gaya};border-radius:8px;padding:10px 14px;margin:8px 16px;font-size:13px;line-height:1.5">${escapeHtml(c.teks)}</div>`;
+  }).join('');
+}
 
 // ============================================================
 // MUAT SUMBER DATA
@@ -167,6 +221,7 @@ function terapkanSumber(fresh) {
   renderSummary();
   renderTabel();
   renderAudit();
+  renderCatatan();
 
   // Update URL (agar bisa di-bookmark)
   const url = new URL(location.href);
@@ -211,6 +266,7 @@ async function gantiPeriode(periode) {
   const nipSekarang = state.source.meta?.nip;
   state.dataPeriode = data;
   state.periodeAktif = periode;
+  state.catatan = [];                            // catatan lama (bulan sebelumnya) tidak berlaku lagi
   perbaruiPetaShift();
   terapkanSumber(muatSumberData(nipSekarang));   // pegawai yang sama bila ada di bulan itu
 }
@@ -268,7 +324,7 @@ function refreshSelectOptions() {
   const filtered = state.allPegawai.filter(p =>
     !q ||
     p.nama.toLowerCase().includes(q) ||
-    p.nip.includes(q)
+    p.nip.toLowerCase().includes(q)
   );
 
   if (filtered.length === 0) {
@@ -280,7 +336,7 @@ function refreshSelectOptions() {
   sel.innerHTML = filtered.map(p => {
     const selected = p.nip === nipAktif ? 'selected' : '';
     const label = `${p.nama} · ${p.nip} (${p.jumlahBaris} baris)`;
-    return `<option value="${p.nip}" ${selected}>${escapeHtml(label)}</option>`;
+    return `<option value="${escapeHtml(p.nip)}" ${selected}>${escapeHtml(label)}</option>`;
   }).join('');
 }
 
@@ -303,11 +359,11 @@ function renderModeBadge() {
   if (state.source.mode === 'live') {
     el.className = 'mode-badge live';
     el.textContent = '● LIVE';
-    el.title = 'Data dari tempelan Excel (tersimpan di database)';
+    el.title = 'Data dari database (hasil unggahan atau tempelan Excel)';
   } else {
     el.className = 'mode-badge dummy';
     el.textContent = '◆ DEMO';
-    el.title = 'Data contoh (fiktif)';
+    el.title = 'Bukan data sungguhan: data contoh (fiktif) atau belum ada data';
   }
 }
 
@@ -352,9 +408,11 @@ function renderAudit() {
   const m = state.source.meta;
   document.getElementById('auditInfo').textContent =
     state.source.mode === 'dummy'
-      ? 'Data DEMO: data contoh fiktif (November 2026). Tempel data sungguhan di halaman Input data.'
+      ? (demoTersedia
+          ? 'Data DEMO: data contoh fiktif, bukan data sungguhan. Unggah data di halaman Upload file atau Input data.'
+          : 'Belum ada data yang bisa ditampilkan. Unggah data di halaman Upload file atau Input data.')
       : `Data LIVE · ${m.nama} (${m.nip}) · periode ${m.periode} · ` +
-        `data sampai ${m.tanggalTarik ?? '-'}. Sumber: tempelan Excel (halaman Input data).`;
+        `data sampai ${m.tanggalTarik ?? '-'}. Sumber: database (Upload file atau Input data).`;
 }
 
 // ============================================================
@@ -764,10 +822,51 @@ async function init() {
   const nipUrl = params.get('nip');
   const periodeUrl = params.get('periode');
 
-  state.daftarPeriode = await daftarPeriode();
+  // 1. Daftar bulan tersimpan
+  let daftarGagal = false;
+  try {
+    state.daftarPeriode = await daftarPeriode();
+  } catch (e) {
+    console.error('daftarPeriode gagal:', e);
+    daftarGagal = true;
+    state.daftarPeriode = [];
+    tambahCatatan('galat',
+      'Daftar bulan tidak bisa dibaca dari database (' + pesanGalat(e) + '). ' +
+      'Yang tampil bukan data sungguhan. Periksa koneksi dan login, lalu muat ulang halaman.');
+  }
+
   const pilih = state.daftarPeriode.find(p => p.periode === periodeUrl) ?? state.daftarPeriode[0] ?? null;
   state.periodeAktif = pilih?.periode ?? null;
-  state.dataPeriode = pilih ? await muatPeriode(pilih.periode) : null;
+
+  if (!pilih && !daftarGagal) {
+    tambahCatatan('info',
+      'Belum ada data bulan yang tersimpan di database. Unggah data PRAKTIS dan PRESENSI di halaman Upload file.');
+  }
+  if (periodeUrl && pilih && pilih.periode !== periodeUrl) {
+    tambahCatatan('info',
+      'Bulan ' + periodeUrl + ' dari alamat halaman tidak ditemukan; yang dibuka bulan ' + namaPeriode(pilih.periode) + '.');
+  }
+
+  // 2. Data bulan terpilih
+  if (pilih) {
+    state.dataPeriode = await muatPeriode(pilih.periode);
+    if (!state.dataPeriode) {
+      tambahCatatan('galat',
+        'Bulan ' + namaPeriode(pilih.periode) + ' tercatat di database, tetapi isinya tidak bisa dibaca. ' +
+        'Yang tampil bukan data sungguhan. Buka Console (F12) dan tab Network untuk melihat permintaan yang gagal, ' +
+        'atau unggah ulang bulan itu di halaman Upload file.');
+    } else if (!susunDariData(state.dataPeriode, null)) {
+      tambahCatatan('galat',
+        'Data bulan ' + namaPeriode(pilih.periode) + ' terbaca, tetapi tidak ada baris dengan NIP yang valid. ' +
+        'Periksa berkas yang diunggah.');
+    }
+  }
+
+  if (!state.dataPeriode && !demoTersedia) {
+    tambahCatatan('info',
+      'Berkas js/data/demo-contoh.js tidak ditemukan, jadi tidak ada data contoh yang bisa ditampilkan. ' +
+      'Ini tidak memengaruhi data sungguhan.');
+  }
 
   perbaruiPetaShift();
   const fresh = muatSumberData(nipUrl);
@@ -785,6 +884,7 @@ async function init() {
   renderSummary();
   renderTabel();
   renderAudit();
+  renderCatatan();
   setupFilter();
   setupSelector();
 }
@@ -793,5 +893,5 @@ init().catch(e => {
   console.error(e);
   document.body.hidden = false;                 // agar pesan galat tetap terlihat
   const el = document.getElementById('auditInfo');
-  if (el) el.textContent = 'Halaman gagal dimuat. Buka Console (F12) untuk melihat penyebabnya.';
+  if (el) el.textContent = 'Halaman gagal dimuat: ' + pesanGalat(e) + ' — buka Console (F12) untuk rinciannya.';
 });
