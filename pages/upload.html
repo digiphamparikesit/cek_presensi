@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Upload File Kehadiran</title>
+  <link rel="stylesheet" href="../assets/css/input.css">
+  <link rel="stylesheet" href="../assets/css/upload.css">
+</head>
+<body hidden>
+
+  <nav class="menu-utama" aria-label="Menu utama">
+    <span class="merek">Analisa Kehadiran</span>
+    <a href="dashboard.html">Dashboard</a>
+    <a href="temuan.html">Temuan</a>
+    <a href="perbandingan.html">Perbandingan</a>
+    <a href="tren.html">Tren</a>
+    <a href="kelengkapan.html">Kelengkapan</a>
+    <a href="rekap.html">Rekap</a>
+    <a href="upload.html" aria-current="page">Upload file</a>
+    <a href="input.html">Input data</a>
+    <a href="master.html">Master staff</a>
+  </nav>
+
+  <header class="topbar">
+    <div>
+      <h1>Upload file kehadiran</h1>
+      <p class="sub">Unggah file Excel atau CSV dari PRAKTIS dan PRESENSI, periksa, lalu simpan.</p>
+    </div>
+    <a class="btn btn-ghost" href="perbandingan.html">Buka perbandingan</a>
+  </header>
+
+  <main class="halaman">
+
+    <section class="tersimpan" id="tersimpan" aria-live="polite"></section>
+
+    <!-- Langkah 1 -->
+    <section class="langkah">
+      <h2><span class="no">1</span>Pilih file</h2>
+      <p class="petunjuk">
+        Seret file ke kotak, atau klik kotak untuk memilih. Format yang diterima: Excel
+        (<code>.xlsx</code>, <code>.xls</code>) dan CSV (<code>.csv</code>, <code>.tsv</code>).
+        Satu sumber boleh terdiri dari beberapa file asal susunan kolomnya sama.
+      </p>
+      <p class="petunjuk">
+        <strong>PRAKTIS dan PRESENSI tidak harus diunggah bersamaan.</strong> Isi salah satu atau keduanya;
+        sumber yang tidak diunggah tidak diubah di database. Misalnya PRESENSI diunggah hari ini dan
+        PRAKTIS menyusul besok untuk bulan yang sama.
+      </p>
+
+      <div class="dua-kolom">
+        <div class="sumber" id="sumberPraktis">
+          <div class="sumber-judul">
+            <strong>PRAKTIS</strong>
+            <span class="lencana lencana-opsi">Hanya ASN</span>
+          </div>
+          <label class="dropzone" id="dropPraktis">
+            <input type="file" id="berkasPraktis" multiple accept=".xlsx,.xlsm,.xls,.xlsb,.ods,.csv,.tsv,.txt">
+            <span class="dz-utama">Seret file PRAKTIS ke sini</span>
+            <span class="dz-kedua">atau klik untuk memilih</span>
+          </label>
+          <ul class="daftar-berkas" id="daftarPraktis"></ul>
+          <div class="kotak-info"><span id="cntPraktis">Belum ada file</span></div>
+        </div>
+
+        <div class="sumber" id="sumberPresensi">
+          <div class="sumber-judul">
+            <strong>PRESENSI</strong>
+            <span class="lencana lencana-wajib">Semua pegawai</span>
+          </div>
+          <label class="dropzone" id="dropPresensi">
+            <input type="file" id="berkasPresensi" multiple accept=".xlsx,.xlsm,.xls,.xlsb,.ods,.csv,.tsv,.txt">
+            <span class="dz-utama">Seret file PRESENSI ke sini</span>
+            <span class="dz-kedua">atau klik untuk memilih</span>
+          </label>
+          <ul class="daftar-berkas" id="daftarPresensi"></ul>
+          <div class="kotak-info"><span id="cntPresensi">Belum ada file</span></div>
+        </div>
+      </div>
+
+      <div class="catatan-nip">
+        <strong>Pegawai dikenali dari NIP.</strong>
+        ASN berupa angka saja (mis. <code>197508922024011001</code>); non-ASN diawali huruf
+        <code>T</code> atau <code>B</code> (mis. <code>T198508201401</code>). Pegawai non-ASN cukup ada di
+        PRESENSI. Kolom NIP di Excel harus berformat <em>Teks</em>, bukan Angka, supaya tidak
+        berubah menjadi 1,99E+17.
+      </div>
+
+      <details class="format-kolom">
+        <summary>Kolom yang dibaca</summary>
+        <p><strong>PRAKTIS:</strong> <span id="kolomPraktis"></span></p>
+        <p><strong>PRESENSI:</strong> <span id="kolomPresensi"></span></p>
+        <p class="kecil">Baris judul dicari otomatis; baris kop di atasnya dilewati. Pada file Excel
+          dengan beberapa sheet, dipakai sheet pertama yang memuat judul kolom di atas.</p>
+      </details>
+    </section>
+
+    <!-- Langkah 2 -->
+    <section class="langkah">
+      <h2><span class="no">2</span>Periksa</h2>
+      <div class="aksi">
+        <button type="button" class="btn btn-primary" id="btnProses" disabled>Proses dan periksa</button>
+        <button type="button" class="btn btn-ghost" id="btnKosongkan" disabled>Kosongkan semua file</button>
+      </div>
+      <div id="hasil" class="hasil" aria-live="polite"></div>
+    </section>
+
+    <!-- Langkah 3 -->
+    <section class="langkah">
+      <h2><span class="no">3</span>Simpan</h2>
+      <p class="petunjuk">
+        Data disimpan per bulan di database. Mengunggah bulan baru menambah data, mengunggah bulan yang
+        sama menimpa data sumber yang diunggah saja (PRAKTIS atau PRESENSI). Sumber yang tidak
+        diunggah tidak diubah. Override manual dan koreksi jam tidak ikut terhapus.
+        Untuk menghapus bulan tersimpan, gunakan halaman <a href="input.html">Input data</a>.
+      </p>
+      <div class="aksi">
+        <button type="button" class="btn btn-primary" id="btnSimpan" disabled>Simpan dan buka perbandingan</button>
+      </div>
+      <p class="pesan-simpan" id="pesanSimpan" role="alert" hidden></p>
+    </section>
+
+  </main>
+
+  <script type="module" src="../js/ui/uploadUI.js"></script>
+  <script type="module" src="../js/ui/kapasitasUI.js"></script>
+</body>
+</html>
