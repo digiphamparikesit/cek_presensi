@@ -9,8 +9,29 @@ export function kosong(v) {
   return NILAI_KOSONG.has(String(v).trim());
 }
 
+/**
+ * NIP ASN      : hanya angka, mis. 197508922024...
+ * NIP non-ASN  : satu huruf T atau B di depan lalu angka, mis. T1985082014... / B1985202023...
+ * Awalan huruf DIPERTAHANKAN (huruf besar). Karakter lain (spasi, titik, tanda hubung) dibuang.
+ * Hasil kosong ('') bila tidak ada angka sama sekali.
+ */
 export function normalisasiNip(val) {
-  return String(val ?? '').replace(/\D/g, '');
+  const s = String(val ?? '').trim().toUpperCase();
+  const awalan = /^[TB]/.test(s) ? s[0] : '';
+  const angka = (awalan ? s.slice(1) : s).replace(/\D/g, '');
+  return angka ? awalan + angka : '';
+}
+
+/** 'NONASN' bila NIP diawali T/B, selain itu 'ASN'. */
+export function jenisPegawai(nip) {
+  return /^[TB]/i.test(String(nip ?? '').trim()) ? 'NONASN' : 'ASN';
+}
+
+export const adalahNonAsn = nip => jenisPegawai(nip) === 'NONASN';
+
+/** true bila NIP berbentuk benar: ASN = angka saja, non-ASN = T/B + angka. */
+export function nipBerpola(nip) {
+  return /^[TB]?\d+$/i.test(String(nip ?? ''));
 }
 
 export function normalisasiTanggal(val, periode) {
@@ -48,7 +69,10 @@ export function normalisasiJam(val) {
     return `${pad2(val.getHours())}:${pad2(val.getMinutes())}:${pad2(val.getSeconds())}`;
   }
 
-  const s = String(val).trim();
+  let s = String(val).trim();
+  // Tanggal + jam ("2026-11-01 07:25:00"): ambil bagian jamnya
+  const dt = s.match(/^\d{4}-\d{1,2}-\d{1,2}[ T](\d{1,2}[:.]\d{2}(?:[:.]\d{2})?)/);
+  if (dt) s = dt[1];
   const m = s.match(/^(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?$/);
   if (m) {
     const jam = +m[1], men = +m[2], det = +(m[3] ?? 0);
