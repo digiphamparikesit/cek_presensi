@@ -1,15 +1,18 @@
 // ============================================================
-// js/core/parsePaste.js   (Modul 6a)
+// js/core/parsePaste.js   (Modul 6a, diperbarui: dukung PRESENSI saja / non-ASN)
 // Membaca tempelan Excel (PRAKTIS & PRESENSI), memeriksanya, lalu
 // menggabungkannya ke bentuk baris yang dibaca perbandinganUI.js.
+//
+// PRAKTIS boleh kosong. Pegawai non-ASN (NIP diawali T/B) memang hanya ada di PRESENSI.
+// Baris gabungan membawa `adaPraktis` (true bila sisi PRAKTIS-nya ada) dan `jenis` ('ASN'|'NONASN').
 //
 // Pemakaian:
 //   const hasil = prosesTempelan(teksPraktis, teksPresensi, { isiNipDariNama: false });
 //   hasil.bisaSimpan  -> true bila tidak ada masalah tingkat 'error'
 //   hasil.masalah     -> [{ tingkat, kode, pesan, jumlah, contoh[] }]
 //   hasil.ringkasan   -> angka ringkas untuk ditampilkan
-//   hasil.perPegawai  -> [{ nip, nama, baris, adaPraktis, adaPresensi }]
-//   hasil.data        -> { periode, tanggalTarik, rows }  (simpan ke 'input_current')
+//   hasil.perPegawai  -> [{ nip, nama, jenis, baris, adaPraktis, adaPresensi }]
+//   hasil.data        -> { periode, tanggalTarik, rows }
 // ============================================================
 
 import {
@@ -18,6 +21,7 @@ import {
   normalisasiTanggal,
   normalisasiJam,
   normalisasiShiftNama,
+  jenisPegawai,
 } from './normalize.js';
 
 // Urutan standar kolom = urutan kolom di PRAKTIS_gabungan.xlsx / PRESENSI_gabungan.xlsx
@@ -31,7 +35,8 @@ export const KOLOM_PRESENSI = [
 ];
 const WAJIB_PRAKTIS = ['nip', 'nama', 'tanggal', 'jadwal masuk', 'jam masuk',
   'jadwal keluar', 'jam keluar', 'status', 'potongan'];
-const WAJIB_PRESENSI = ['nama', 'tanggal', 'nama shift', 'scan masuk', 'scan keluar'];
+const WAJIB_PRESENSI = ['nama', 'tanggal', 'nama shift', 'jadwal masuk', 'scan masuk',
+  'jadwal keluar', 'scan keluar'];
 
 const ALIAS = { tgl: 'tanggal', group: 'group shift', shift: 'nama shift' };
 
@@ -39,6 +44,12 @@ const ALIAS = { tgl: 'tanggal', group: 'group shift', shift: 'nama shift' };
 // Pembaca teks tab (hasil Ctrl+C dari Excel)
 // ------------------------------------------------------------
 export function parseTsv(teks) {
+  // Data dari unggahan file sudah berupa baris-baris sel (array), tidak perlu dibaca ulang dari teks
+  if (Array.isArray(teks)) {
+    return teks
+      .map(r => (Array.isArray(r) ? r : []).map(v => String(v ?? '')))
+      .filter(r => r.some(v => v.trim() !== ''));
+  }
   const s = String(teks ?? '').replace(/^\uFEFF/, '');
   const rows = [];
   let row = [];
@@ -70,9 +81,22 @@ export function parseTsv(teks) {
   return rows.filter(r => r.some(v => String(v).trim() !== ''));
 }
 
-function normJudul(h) {
+export function normJudul(h) {
   const k = String(h ?? '').replace(/^\uFEFF/, '').toLowerCase().replace(/[_\s]+/g, ' ').trim();
   return ALIAS[k] ?? k;
+}
+
+/**
+ * Cari baris judul tabel (baris yang memuat minimal 3 nama kolom standar) di sekian baris pertama.
+ * Mengembalikan indeks baris, atau -1 bila tidak ada.
+ */
+export function cariBarisJudul(baris, kolomStandar, batas = 15) {
+  const dikenal = new Set(kolomStandar);
+  for (let i = 0; i < Math.min(batas, baris.length); i++) {
+    const cocok = baris[i].filter(c => dikenal.has(normJudul(c))).length;
+    if (cocok >= 3) return i;
+  }
+  return -1;
 }
 
 export function namaBersih(nama) {
@@ -111,12 +135,7 @@ function bacaTabel(teks, label, kolomStandar, wajib, lapor) {
   const baris = parseTsv(teks);
   if (baris.length === 0) return [];
 
-  const dikenal = new Set(kolomStandar);
-  let idxJudul = -1;
-  for (let i = 0; i < Math.min(5, baris.length); i++) {
-    const cocok = baris[i].filter(c => dikenal.has(normJudul(c))).length;
-    if (cocok >= 3) { idxJudul = i; break; }
-  }
+  const idxJudul = cariBarisJudul(baris, kolomStandar);
 
   const pet = new Map();
   let mulai;
@@ -163,6 +182,13 @@ function bersihJam(v) {
   return s === '' || s === '-' ? null : s;
 }
 
+// Keterangan teks dari aplikasi RS pada kolom jam, mis. "tanpa tap pulang" (PRAKTIS, status PSW4).
+// Disimpan terpisah dari jam supaya tetap tampil, dan tidak dibaca sebagai "jam tidak terbaca".
+export function ambilKeterangan(v) {
+  const s = String(v ?? '').trim();
+  return /^tanpa\s+tap/i.test(s) ? s : null;
+}
+
 function angkaPotongan(v, lapor, contoh) {
   const s = String(v ?? '').replace('%', '').replace(',', '.').trim();
   if (s === '' || s === '-') return 0;
@@ -191,9 +217,10 @@ function bacaNip(mentah, label, nama, lapor) {
     return null;
   }
   const nip = normalisasiNip(mentah);
-  if (nip && nip.length !== 18) {
+  // ASN: 18 digit. Non-ASN (awalan T/B): panjangnya bebas, cukup polanya valid.
+  if (nip && jenisPegawai(nip) === 'ASN' && nip.length !== 18) {
     lapor.tambah('peringatan', 'nip-panjang-' + label,
-      `${label}: NIP tidak 18 digit`, `${nama} (${nip})`);
+      `${label}: NIP ASN tidak 18 digit`, `${nama} (${nip})`);
   }
   return nip;
 }
@@ -212,6 +239,10 @@ function ubahPraktis(data, lapor) {
       lapor.tambah('error', 'nip-kosong-praktis', 'PRAKTIS: ada baris tanpa NIP', nama);
       continue;
     }
+    if (jenisPegawai(nip) === 'NONASN') {
+      lapor.tambah('peringatan', 'nonasn-di-praktis',
+        'PRAKTIS: ada NIP non-ASN (diawali T/B). Biasanya non-ASN hanya ada di PRESENSI', nama);
+    }
     const tanggal = normalisasiTanggal(o['tanggal'], o['periode']);
     if (!tanggal) {
       lapor.tambah('error', 'tanggal-praktis',
@@ -228,14 +259,17 @@ function ubahPraktis(data, lapor) {
     ada.add(kunci);
 
     const contoh = `${nama} ${tanggal}`;
+    const ketMasuk = ambilKeterangan(o['jam masuk']);
+    const ketKeluar = ambilKeterangan(o['jam keluar']);
     const rec = {
       nip, nama, tanggal,
       unor: o['unor'] || '-',
       group: o['group shift'] || '-',
       jadwalMasuk: bersihJam(o['jadwal masuk']),
-      masuk: bersihJam(o['jam masuk']),
+      masuk: ketMasuk ? null : bersihJam(o['jam masuk']),
       jadwalKeluar: bersihJam(o['jadwal keluar']),
-      keluar: bersihJam(o['jam keluar']),
+      keluar: ketKeluar ? null : bersihJam(o['jam keluar']),
+      ketMasuk, ketKeluar,
       status: o['status'] || '-',
       potongan: angkaPotongan(o['potongan'], lapor, contoh),
     };
@@ -306,24 +340,38 @@ function ubahPresensi(data, praktis, opsi, lapor) {
       shiftKode = 'LIBUR';
     } else {
       shiftKode = normalisasiShiftNama(shiftNama);
+      if (shiftKode == null) {
+        lapor.tambah('peringatan', 'shift-tak-dikenal',
+          'PRESENSI: nama shift tidak ada di SHIFT_MAP (config.js)', shiftNama || '(kosong)');
+      }
     }
 
     const contoh = `${nama} ${tanggal}`;
     let rec;
     if (shiftKode === 'LIBUR') {
-      // Hari libur: scan sisa shift malam sebelumnya tidak dipakai.
+      // Hari libur: jadwal dikosongkan. Bila scan MASUK berupa jam sungguhan, staf ternyata masuk
+      // (mis. tukar shift): scan dipertahankan dan ditandai K8 di perhitungan. Bila tidak, scan
+      // keluar yang tersisa adalah sisa shift malam kemarin dan dibersihkan.
+      const masukNyata = normalisasiJam(bersihJam(o['scan masuk'])) != null;
       rec = {
         nip, nama, namaBersih: nb, tanggal, shiftNama, shiftKode,
         jadwalMasuk: null, jadwalKeluar: null,
-        masuk: 'Libur Rutin', keluar: 'Libur Rutin',
+        masuk: masukNyata ? bersihJam(o['scan masuk']) : 'Libur Rutin',
+        keluar: masukNyata ? bersihJam(o['scan keluar']) : 'Libur Rutin',
       };
+      if (masukNyata) {
+        for (const f of ['masuk', 'keluar']) cekJam(rec[f], lapor, 'PRESENSI', `${nama} ${tanggal}`);
+      }
     } else {
+      const ketMasuk = ambilKeterangan(o['scan masuk']);
+      const ketKeluar = ambilKeterangan(o['scan keluar']);
       rec = {
         nip, nama, namaBersih: nb, tanggal, shiftNama, shiftKode,
         jadwalMasuk: bersihJam(o['jadwal masuk']),
         jadwalKeluar: bersihJam(o['jadwal keluar']),
-        masuk: bersihJam(o['scan masuk']),
-        keluar: bersihJam(o['scan keluar']),
+        masuk: ketMasuk ? null : bersihJam(o['scan masuk']),
+        keluar: ketKeluar ? null : bersihJam(o['scan keluar']),
+        ketMasuk, ketKeluar,
       };
       for (const f of ['jadwalMasuk', 'masuk', 'jadwalKeluar', 'keluar']) {
         cekJam(rec[f], lapor, 'PRESENSI', contoh);
@@ -334,7 +382,9 @@ function ubahPresensi(data, praktis, opsi, lapor) {
 
   for (const [nama, n] of tanpaNip) {
     lapor.tambah('error', 'nip-kosong-presensi',
-      'PRESENSI: NIP masih kosong (isi NIP di Excel atau aktifkan "isi NIP dari nama")',
+      opsi.isiNipDariNama
+        ? 'PRESENSI: NIP masih kosong dan nama tidak cocok persis dengan satu pegawai di PRAKTIS'
+        : 'PRESENSI: NIP kosong. Setiap baris wajib punya NIP, karena pegawai dikenali dari NIP',
       `${nama} (${n} baris)`);
   }
   return { rows: hasil, diisiOtomatis };
@@ -349,7 +399,7 @@ function keTanggalJam(tanggal, jam) {
   return new Date(y, m - 1, d, hh, mm, ss);
 }
 
-function hitungShiftSelesai(tanggal, shiftKode, jadwalMasuk, jadwalKeluar, sekarang) {
+export function hitungShiftSelesai(tanggal, shiftKode, jadwalMasuk, jadwalKeluar, sekarang) {
   if (shiftKode === 'LIBUR') return false;
   if (normalisasiJam(jadwalMasuk) == null || normalisasiJam(jadwalKeluar) == null) {
     const [y, m, d] = tanggal.split('-').map(Number);
@@ -371,15 +421,26 @@ export function prosesTempelan(teksPraktis, teksPresensi, opsi = {}) {
   const tabelP = bacaTabel(teksPraktis, 'PRAKTIS', KOLOM_PRAKTIS, WAJIB_PRAKTIS, lapor);
   const tabelR = bacaTabel(teksPresensi, 'PRESENSI', KOLOM_PRESENSI, WAJIB_PRESENSI, lapor);
 
-  if (String(teksPraktis ?? '').trim() === '') {
-    lapor.tambah('error', 'kosong-praktis', 'PRAKTIS: belum ada data yang ditempel');
-  }
-  if (String(teksPresensi ?? '').trim() === '') {
-    lapor.tambah('error', 'kosong-presensi', 'PRESENSI: belum ada data yang ditempel');
+  const tanpaIsi = x => (Array.isArray(x) ? x.length === 0 : String(x ?? '').trim() === '');
+  const praktisKosong = tanpaIsi(teksPraktis);
+  const presensiKosong = tanpaIsi(teksPresensi);
+
+  // Salah satu sumber boleh kosong, karena PRAKTIS dan PRESENSI boleh diunggah terpisah.
+  // Yang kosong tidak diubah di database (lihat simpanPeriode).
+  if (presensiKosong && praktisKosong) {
+    lapor.tambah('error', 'kosong-data', 'Belum ada data: isi PRESENSI, PRAKTIS, atau keduanya');
+  } else if (praktisKosong) {
+    lapor.tambah('peringatan', 'praktis-kosong',
+      'PRAKTIS kosong: pegawai dihitung dari PRESENSI saja. Data PRAKTIS bulan ini yang sudah tersimpan tidak diubah');
+  } else if (presensiKosong) {
+    lapor.tambah('peringatan', 'presensi-kosong',
+      'PRESENSI kosong: hanya data PRAKTIS yang disimpan. Data PRESENSI bulan ini yang sudah tersimpan tidak diubah');
   }
 
   const praktis = ubahPraktis(tabelP, lapor);
   const { rows: presensi, diisiOtomatis } = ubahPresensi(tabelR, praktis, o, lapor);
+  const adaDataPraktis = praktis.length > 0;
+  const adaDataPresensi = presensi.length > 0;
 
   // ---------- gabung per NIP + tanggal ----------
   const peta = new Map();
@@ -406,6 +467,7 @@ export function prosesTempelan(teksPraktis, teksPresensi, opsi = {}) {
 
   for (const { nip, tanggal, p, r } of peta.values()) {
     const inf = info.get(nip);
+    const asn = jenisPegawai(nip) === 'ASN';
 
     let shiftNama;
     let shiftKode;
@@ -419,7 +481,8 @@ export function prosesTempelan(teksPraktis, teksPresensi, opsi = {}) {
       shiftNama = '(tidak ada di PRESENSI)';
       shiftKode = null;
     }
-    if (!p) hanyaPresensiBaris++;
+    // Baris "hanya di PRESENSI" hanya dihitung sebagai masalah untuk ASN, dan hanya bila PRAKTIS ditempel.
+    if (!p && asn && adaDataPraktis) hanyaPresensiBaris++;
     if (!r) hanyaPraktisBaris++;
 
     const jadwalMasuk = p ? p.jadwalMasuk : (r ? r.jadwalMasuk : null);
@@ -429,6 +492,9 @@ export function prosesTempelan(teksPraktis, teksPresensi, opsi = {}) {
       nip,
       nama: inf.nama,
       tanggal,
+      jenis: asn ? 'ASN' : 'NONASN',
+      adaPraktis: !!p,
+      adaPresensi: !!r,
       shiftNama,
       shiftKode,
       shiftSelesai: hitungShiftSelesai(tanggal, shiftKode, jadwalMasuk, jadwalKeluar, o.sekarang),
@@ -441,12 +507,16 @@ export function prosesTempelan(teksPraktis, teksPresensi, opsi = {}) {
         potongan: p ? p.potongan : 0,
         unor: inf.unor,
         group_shift: inf.group,
+        ketMasuk: p ? (p.ketMasuk ?? null) : null,
+        ketKeluar: p ? (p.ketKeluar ?? null) : null,
       },
       presensi: {
         masuk: r ? r.masuk : null,
         keluar: r ? r.keluar : null,
         jadwalMasuk: r ? r.jadwalMasuk : null,
         jadwalKeluar: r ? r.jadwalKeluar : null,
+        ketMasuk: r ? (r.ketMasuk ?? null) : null,
+        ketKeluar: r ? (r.ketKeluar ?? null) : null,
       },
     });
 
@@ -462,15 +532,19 @@ export function prosesTempelan(teksPraktis, teksPresensi, opsi = {}) {
   const nipP = new Set(praktis.map(x => x.nip));
   const nipR = new Set(presensi.map(x => x.nip));
   for (const nip of nipP) {
-    if (!nipR.has(nip)) {
+    if (adaDataPresensi && !nipR.has(nip)) {
       lapor.tambah('peringatan', 'hanya-praktis',
         'Pegawai ada di PRAKTIS tetapi tidak ada di PRESENSI', info.get(nip).nama);
     }
   }
-  for (const nip of nipR) {
-    if (!nipP.has(nip)) {
-      lapor.tambah('peringatan', 'hanya-presensi',
-        'Pegawai ada di PRESENSI tetapi tidak ada di PRAKTIS', info.get(nip).nama);
+  // Pegawai di PRESENSI tanpa PRAKTIS: wajar untuk non-ASN, jadi hanya ASN yang dilaporkan
+  // (dan hanya bila PRAKTIS memang ditempel).
+  if (adaDataPraktis) {
+    for (const nip of nipR) {
+      if (!nipP.has(nip) && jenisPegawai(nip) === 'ASN') {
+        lapor.tambah('peringatan', 'hanya-presensi',
+          'Pegawai ASN ada di PRESENSI tetapi tidak ada di PRAKTIS', info.get(nip).nama);
+      }
     }
   }
   const kembar = new Map();
@@ -501,7 +575,9 @@ export function prosesTempelan(teksPraktis, teksPresensi, opsi = {}) {
   const perMap = new Map();
   for (const r of rows) {
     if (!perMap.has(r.nip)) {
-      perMap.set(r.nip, { nip: r.nip, nama: r.nama, baris: 0, adaPraktis: 0, adaPresensi: 0 });
+      perMap.set(r.nip, {
+        nip: r.nip, nama: r.nama, jenis: r.jenis, baris: 0, adaPraktis: 0, adaPresensi: 0,
+      });
     }
   }
   for (const { nip, p, r } of peta.values()) {
@@ -524,13 +600,13 @@ export function prosesTempelan(teksPraktis, teksPresensi, opsi = {}) {
       }
     }
   }
-  if (hanyaPraktisBaris && perPegawai.length) {
+  if (hanyaPraktisBaris && perPegawai.length && adaDataPresensi) {
     lapor.tambah('peringatan', 'baris-hanya-praktis',
       `${hanyaPraktisBaris} baris hanya ada di PRAKTIS (sisi PRESENSI kosong)`);
   }
   if (hanyaPresensiBaris && perPegawai.length) {
     lapor.tambah('peringatan', 'baris-hanya-presensi',
-      `${hanyaPresensiBaris} baris hanya ada di PRESENSI (sisi PRAKTIS kosong)`);
+      `${hanyaPresensiBaris} baris pegawai ASN hanya ada di PRESENSI (sisi PRAKTIS kosong)`);
   }
   if (rows.length === 0 && !lapor.adaError()) {
     lapor.tambah('error', 'tidak-ada-baris', 'Tidak ada baris yang bisa digabung');
@@ -542,6 +618,10 @@ export function prosesTempelan(teksPraktis, teksPresensi, opsi = {}) {
     ringkasan: {
       baris: rows.length,
       pegawai: perPegawai.length,
+      pegawaiAsn: perPegawai.filter(x => x.jenis === 'ASN').length,
+      pegawaiNonAsn: perPegawai.filter(x => x.jenis === 'NONASN').length,
+      praktisKosong: !adaDataPraktis,
+      presensiKosong: !adaDataPresensi,
       periode,
       tanggalTarik,
       barisPraktis: praktis.length,
