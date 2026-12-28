@@ -14,10 +14,10 @@
     <a href="temuan.html">Temuan</a>
     <a href="perbandingan.html" aria-current="page">Perbandingan</a>
     <a href="tren.html">Tren</a>
-    <a href="kelengkapan.html">Kelengkapan</a>
     <a href="rekap.html">Rekap</a>
-    <a href="input.html">Input data</a>
+    <a href="kelengkapan.html">Kelengkapan</a>
     <a href="upload.html">Upload file</a>
+    <a href="input.html">Input data</a>
     <a href="master.html">Master staff</a>
   </nav>
 
@@ -40,6 +40,9 @@
     <span class="mode-badge" id="modeBadge"></span>
   </div>
 
+  <!-- Catatan keadaan data (muncul bila data tidak terbaca atau belum ada) -->
+  <div id="catatanData" role="status" hidden></div>
+
   <!-- Filter bar -->
   <div class="filter-bar">
     <button class="chip active" data-filter="all">Semua</button>
@@ -48,7 +51,7 @@
     <button class="chip" data-filter="koreksi">✎ Dikoreksi</button>
     <input type="text" id="searchInput" placeholder="Cari tanggal (mis. 02, 2026-11-15)...">
     <div class="spacer"></div>
-    <a class="link-input" href="input.html">Input data</a>
+    <a class="link-input" href="upload.html">Upload file</a>
     <button class="reset-btn" id="resetOverride" disabled>↺ Reset Override</button>
     <button class="admin-toggle" id="adminToggle">🔒 Mode Admin: OFF</button>
   </div>
