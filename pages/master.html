@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Master Data Staff</title>
+  <link rel="stylesheet" href="../assets/css/input.css">
+  <link rel="stylesheet" href="../assets/css/upload.css">
+  <link rel="stylesheet" href="../assets/css/master.css">
+</head>
+<body hidden>
+
+  <nav class="menu-utama" aria-label="Menu utama">
+    <span class="merek">Analisa Kehadiran</span>
+    <a href="dashboard.html">Dashboard</a>
+    <a href="temuan.html">Temuan</a>
+    <a href="perbandingan.html">Perbandingan</a>
+    <a href="tren.html">Tren</a>
+    <a href="kelengkapan.html">Kelengkapan</a>
+    <a href="rekap.html">Rekap</a>
+    <a href="upload.html">Upload file</a>
+    <a href="input.html">Input data</a>
+    <a href="master.html" aria-current="page">Master staff</a>
+  </nav>
+
+  <header class="topbar">
+    <div>
+      <h1>Master data staff</h1>
+      <p class="sub">Daftar nama, NIP, dan status pegawai (ASN atau BLUD). Pegawai dikenali dari NIP.</p>
+    </div>
+  </header>
+
+  <main class="halaman">
+
+    <!-- Daftar -->
+    <section class="langkah">
+      <h2>Daftar staff</h2>
+      <dl class="ringkas" id="ringkas"></dl>
+
+      <div class="filter-master">
+        <div class="isian isian-cari">
+          <label for="txtCari">Cari nama atau NIP</label>
+          <input type="search" id="txtCari" placeholder="Ketik nama atau NIP..." autocomplete="off" spellcheck="false">
+        </div>
+        <div class="isian">
+          <label for="selStatus">Status</label>
+          <select id="selStatus">
+            <option value="">Semua</option>
+            <option value="ASN">ASN</option>
+            <option value="BLUD">BLUD</option>
+          </select>
+        </div>
+        <button type="button" class="btn btn-danger" id="btnHapusSemua" disabled>Hapus semua master</button>
+      </div>
+
+      <div class="tabel-master-wrap">
+        <table class="tabel-master">
+          <caption class="sr-only" style="position:absolute;left:-9999px">Daftar master data staff</caption>
+          <thead><tr><th class="num">No</th><th>Nama</th><th>NIP</th><th>Status</th><th></th></tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+        <div class="kosong-master" id="kosong" hidden></div>
+      </div>
+      <div class="halaman-nav" id="halamanNav"></div>
+      <p class="pesan-master" id="pesanDaftar" role="alert" hidden></p>
+
+      <details class="bagian">
+        <summary>Tambah staff satu per satu</summary>
+        <form class="form-tambah" id="formTambah" autocomplete="off">
+          <div class="isian"><label for="tNip">NIP</label><input id="tNip" name="nip" required spellcheck="false" placeholder="197508922024011001 atau T198508201401"></div>
+          <div class="isian"><label for="tNama">Nama</label><input id="tNama" name="nama" required></div>
+          <div class="isian"><label for="tStatus">Status</label>
+            <select id="tStatus" name="status"><option value="ASN">ASN</option><option value="BLUD">BLUD</option></select>
+          </div>
+          <button type="submit" class="btn btn-primary">Tambah</button>
+        </form>
+        <p class="petunjuk" style="margin-top:8px">Bila NIP sudah ada, nama dan statusnya diperbarui.</p>
+      </details>
+    </section>
+
+    <!-- Impor -->
+    <section class="langkah">
+      <h2>Impor dari Excel</h2>
+      <p class="petunjuk">
+        Pilih file Excel yang memuat sheet <code>ASN</code> dan sheet daftar lengkap (mis. <code>gabungan</code>),
+        masing-masing dengan kolom <code>NIP</code> dan <code>nama</code>. Aturan status:
+      </p>
+      <ul class="petunjuk" style="margin-top:-6px">
+        <li>Semua NIP di sheet <strong>ASN</strong> berstatus <strong>ASN</strong>.</li>
+        <li>NIP di sheet daftar lengkap yang <strong>sama</strong> dengan sheet ASN berstatus <strong>ASN</strong>;
+            yang tidak ada di sheet ASN ditandai <strong>BLUD</strong>.</li>
+        <li>NIP yang sudah ada di master diperbarui nama dan statusnya; yang tidak ada di file tidak dihapus.</li>
+      </ul>
+
+      <label class="dropzone" id="dropMaster">
+        <input type="file" id="berkasMaster" accept=".xlsx,.xlsm,.xls,.xlsb,.ods">
+        <span class="dz-utama">Seret file master ke sini</span>
+        <span class="dz-kedua">atau klik untuk memilih (.xlsx / .xls)</span>
+      </label>
+      <ul class="daftar-berkas" id="daftarMaster"></ul>
+
+      <label class="opsi">
+        <input type="checkbox" id="chkAngka">
+        Anggap NIP berupa angka yang tidak ada di sheet ASN sebagai ASN (bukan BLUD)
+      </label>
+
+      <div id="hasil" class="hasil" aria-live="polite"></div>
+
+      <div class="aksi" style="margin-top:14px">
+        <button type="button" class="btn btn-primary" id="btnSimpan" disabled>Simpan ke master</button>
+      </div>
+      <p class="pesan-master" id="pesanSimpan" role="alert" hidden></p>
+    </section>
+
+  </main>
+
+  <script type="module" src="../js/ui/masterUI.js"></script>
+  <script type="module" src="../js/ui/kapasitasUI.js"></script>
+</body>
+</html>
