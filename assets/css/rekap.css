@@ -1,0 +1,21 @@
+/* ============================================================
+   assets/css/rekap.css
+   Tambahan untuk halaman Rekap. Dimuat setelah dashboard.css, ringkasan.css, dan tren.css.
+   ============================================================ */
+
+table.rekap th.urut-kolom { cursor: pointer; user-select: none; white-space: nowrap; }
+table.rekap th.urut-kolom:hover { color: #1d4ed8; }
+table.rekap th.urut-kolom:focus-visible { outline: 2px solid #2563eb; outline-offset: -2px; }
+table.rekap th .panah { display: inline-block; width: 1em; font-size: 10px; color: #2563eb; }
+table.rekap td.angka, table.rekap th.angka { text-align: right; font-variant-numeric: tabular-nums; }
+table.rekap td.kelompok { font-weight: 600; }
+table.rekap tbody tr { cursor: pointer; }
+table.rekap td.nol { color: #cbd5e1; }
+table.rekap td.persen-tinggi { color: #b91c1c; font-weight: 700; }
+table.rekap td.persen-sedang { color: #a16207; font-weight: 700; }
+table.rekap tfoot td { font-weight: 700; border-top: 2px solid #cbd5e1; background: #f8fafc; }
+table.rekap tfoot td.jumlah-label { text-align: left; }
+
+table.rekap td.kelompok a { color: inherit; text-decoration: none; }
+table.rekap td.kelompok a:hover { text-decoration: underline; }
+table.rekap th.kiri { text-align: left; }
