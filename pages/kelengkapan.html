@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kelengkapan Data</title>
+  <link rel="stylesheet" href="../assets/css/dashboard.css">
+  <link rel="stylesheet" href="../assets/css/ringkasan.css">
+  <link rel="stylesheet" href="../assets/css/tren.css">
+  <link rel="stylesheet" href="../assets/css/kelengkapan.css">
+</head>
+<body hidden>
+
+  <nav class="menu-utama" aria-label="Menu utama">
+    <span class="merek">Analisa Kehadiran</span>
+    <a href="dashboard.html">Dashboard</a>
+    <a href="temuan.html">Temuan</a>
+    <a href="perbandingan.html">Perbandingan</a>
+    <a href="tren.html">Tren</a>
+    <a href="rekap.html">Rekap</a>
+    <a href="kelengkapan.html" aria-current="page">Kelengkapan</a>
+    <a href="upload.html">Upload file</a>
+    <a href="input.html">Input data</a>
+    <a href="master.html">Master staff</a>
+  </nav>
+
+  <header class="topbar">
+    <h1>Kelengkapan data</h1>
+    <p class="sub">Pegawai yang datanya tidak lengkap: tidak ada di Master staff, tidak ada di data bulan ini, atau tidak ada di salah satu sumber (PRAKTIS atau PRESENSI).</p>
+  </header>
+
+  <section class="filter" aria-label="Filter data">
+    <div class="isian">
+      <label for="selPeriode">Bulan</label>
+      <select id="selPeriode"></select>
+    </div>
+    <div class="isian isian-cari">
+      <label for="txtCari">Cari nama atau NIP</label>
+      <input type="search" id="txtCari" placeholder="Ketik nama atau NIP..." autocomplete="off" spellcheck="false">
+    </div>
+    <button type="button" class="btn" id="btnReset">Atur ulang</button>
+    <button type="button" class="btn btn-utama" id="btnLaporan">Unduh Excel</button>
+  </section>
+
+  <p class="info" id="info" aria-live="polite"></p>
+  <p class="pesan" id="pesan" role="alert" hidden></p>
+  <p class="pesan berhasil" id="berhasil" role="status" hidden></p>
+
+  <div class="kartu-ringkas" id="kartuRingkas" role="region" aria-label="Ringkasan kelengkapan"></div>
+
+  <main class="isi isi-lengkap">
+    <div class="kosong" id="kosong" hidden>
+      <strong>Belum ada data tersimpan.</strong>
+      <p>Unggah data PRAKTIS dan PRESENSI di halaman <a href="upload.html">Upload file</a>, lalu kembali ke halaman ini.</p>
+    </div>
+    <ul class="lengkap-catatan" id="catatan" hidden></ul>
+    <div id="isiLengkap"></div>
+  </main>
+
+  <script type="module" src="../js/ui/kelengkapanUI.js"></script>
+  <script type="module" src="../js/ui/kapasitasUI.js"></script>
+</body>
+</html>
