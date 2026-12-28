@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rekap per Kelompok</title>
+  <link rel="stylesheet" href="../assets/css/dashboard.css">
+  <link rel="stylesheet" href="../assets/css/ringkasan.css">
+  <link rel="stylesheet" href="../assets/css/tren.css">
+  <link rel="stylesheet" href="../assets/css/rekap.css">
+</head>
+<body hidden>
+
+  <nav class="menu-utama" aria-label="Menu utama">
+    <span class="merek">Analisa Kehadiran</span>
+    <a href="dashboard.html">Dashboard</a>
+    <a href="temuan.html">Temuan</a>
+    <a href="perbandingan.html">Perbandingan</a>
+    <a href="tren.html">Tren</a>
+    <a href="kelengkapan.html">Kelengkapan</a>
+    <a href="rekap.html" aria-current="page">Rekap</a>
+    <a href="upload.html">Upload file</a>
+    <a href="input.html">Input data</a>
+    <a href="master.html">Master staff</a>
+  </nav>
+
+  <header class="topbar">
+    <h1>Rekap per kelompok</h1>
+    <p class="sub">Jumlah masalah kehadiran per UNOR atau per jenis pegawai. Klik satu baris untuk membuka daftar pegawainya di Dashboard.</p>
+  </header>
+
+  <section class="filter" aria-label="Filter data">
+    <div class="isian">
+      <label for="selPeriode">Bulan</label>
+      <select id="selPeriode"></select>
+    </div>
+    <div class="isian">
+      <label for="selBanding">Dibandingkan dengan</label>
+      <select id="selBanding"></select>
+    </div>
+    <div class="isian">
+      <label for="selDasar">Kelompokkan menurut</label>
+      <select id="selDasar"></select>
+    </div>
+    <div class="isian">
+      <label for="selJenis">Jenis pegawai</label>
+      <select id="selJenis"></select>
+    </div>
+    <button type="button" class="btn" id="btnReset">Atur ulang</button>
+    <button type="button" class="btn btn-utama" id="btnSalin">Salin ke Excel</button>
+  </section>
+
+  <p class="info" id="info" aria-live="polite"></p>
+  <p class="pesan" id="pesan" role="alert" hidden></p>
+  <p class="pesan berhasil" id="berhasil" role="status" hidden></p>
+  <p class="pesan peringatan" id="catatan" role="note" hidden></p>
+
+  <div class="kartu-ringkas" id="kartuRingkas" role="region" aria-label="Ringkasan rekap"></div>
+
+  <main class="isi">
+    <div class="kosong" id="kosong" hidden>
+      <strong>Belum ada data tersimpan.</strong>
+      <p>Unggah data PRAKTIS dan PRESENSI di halaman <a href="upload.html">Upload file</a>, lalu kembali ke halaman ini.</p>
+    </div>
+
+    <div class="tabel-wrap" id="tabelWrap">
+      <table class="dash rekap">
+        <caption class="sr-only">Rekap masalah kehadiran per kelompok</caption>
+        <thead><tr id="barisJudul"></tr></thead>
+        <tbody id="tbody"></tbody>
+        <tfoot id="tfoot"></tfoot>
+      </table>
+    </div>
+    <p class="catatan" id="catatanBawah">
+      UNOR hanya terisi untuk ASN yang datanya dari PRAKTIS. Pegawai BLUD dan ASN tanpa data PRAKTIS masuk ke "Tanpa UNOR";
+      gunakan pilihan "Jenis pegawai" untuk melihat BLUD secara terpisah.
+    </p>
+  </main>
+
+  <script type="module" src="../js/ui/rekapUI.js"></script>
+  <script type="module" src="../js/ui/kapasitasUI.js"></script>
+</body>
+</html>
