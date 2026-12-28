@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Peringkat dan Tren</title>
+  <link rel="stylesheet" href="../assets/css/dashboard.css">
+  <link rel="stylesheet" href="../assets/css/ringkasan.css">
+  <link rel="stylesheet" href="../assets/css/tren.css">
+</head>
+<body hidden>
+
+  <nav class="menu-utama" aria-label="Menu utama">
+    <span class="merek">Analisa Kehadiran</span>
+    <a href="dashboard.html">Dashboard</a>
+    <a href="temuan.html">Temuan</a>
+    <a href="perbandingan.html">Perbandingan</a>
+    <a href="tren.html" aria-current="page">Tren</a>
+    <a href="kelengkapan.html">Kelengkapan</a>
+    <a href="rekap.html">Rekap</a>
+    <a href="upload.html">Upload file</a>
+    <a href="input.html">Input data</a>
+    <a href="master.html">Master staff</a>
+  </nav>
+
+  <header class="topbar">
+    <h1>Peringkat dan tren</h1>
+    <p class="sub">Pegawai dengan masalah kehadiran terbanyak, dan siapa yang memburuk atau membaik dibanding bulan pembanding.</p>
+  </header>
+
+  <section class="filter" aria-label="Filter data">
+    <div class="isian">
+      <label for="selPeriode">Bulan</label>
+      <select id="selPeriode"></select>
+    </div>
+    <div class="isian">
+      <label for="selBanding">Dibandingkan dengan</label>
+      <select id="selBanding"></select>
+    </div>
+    <div class="isian">
+      <label for="selUkuran">Ukuran</label>
+      <select id="selUkuran"></select>
+    </div>
+    <div class="isian">
+      <label for="selUrut">Urutkan</label>
+      <select id="selUrut"></select>
+    </div>
+    <div class="isian">
+      <label for="selJenis">Jenis pegawai</label>
+      <select id="selJenis"></select>
+    </div>
+    <div class="isian">
+      <label for="selTampil">Tampilkan</label>
+      <select id="selTampil"></select>
+    </div>
+    <div class="isian isian-cari">
+      <label for="txtCari">Cari nama atau NIP</label>
+      <input type="search" id="txtCari" placeholder="Ketik nama atau NIP..." autocomplete="off" spellcheck="false">
+    </div>
+    <button type="button" class="btn" id="btnReset">Atur ulang</button>
+    <button type="button" class="btn btn-utama" id="btnSalin">Salin ke Excel</button>
+  </section>
+
+  <p class="info" id="info" aria-live="polite"></p>
+  <p class="pesan" id="pesan" role="alert" hidden></p>
+  <p class="pesan berhasil" id="berhasil" role="status" hidden></p>
+  <p class="pesan peringatan" id="catatan" role="note" hidden></p>
+
+  <div class="kartu-ringkas" id="kartuRingkas" role="region" aria-label="Ringkasan tren"></div>
+
+  <main class="isi">
+    <div class="kosong" id="kosong" hidden>
+      <strong>Belum ada data tersimpan.</strong>
+      <p>Unggah data PRAKTIS dan PRESENSI di halaman <a href="upload.html">Upload file</a>, lalu kembali ke halaman ini.</p>
+    </div>
+
+    <div class="tabel-wrap" id="tabelWrap">
+      <table class="dash tren">
+        <caption class="sr-only">Peringkat pegawai berdasarkan masalah kehadiran</caption>
+        <thead><tr id="barisJudul"></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <p class="catatan" id="catatanSalin">
+      Saat menempel ke Excel, format kolom NIP sebagai Teks lebih dulu agar NIP tidak berubah menjadi 1,99E+17.
+    </p>
+  </main>
+
+  <script type="module" src="../js/ui/trenUI.js"></script>
+  <script type="module" src="../js/ui/kapasitasUI.js"></script>
+</body>
+</html>
