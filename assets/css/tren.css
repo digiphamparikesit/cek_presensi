@@ -1,0 +1,28 @@
+/* ============================================================
+   assets/css/tren.css
+   Tambahan untuk halaman Tren. Dimuat setelah dashboard.css dan ringkasan.css.
+   ============================================================ */
+
+.kartu.nada-hijau { border-left-color: #22c55e; }
+.kartu.nada-hijau .kartu-nilai { color: #15803d; }
+.kartu.nada-abu .kartu-nilai { color: #475569; }
+
+table.tren td.angka, table.tren th.angka { text-align: right; font-variant-numeric: tabular-nums; }
+table.tren td.peringkat { width: 48px; text-align: center; color: #64748b; font-variant-numeric: tabular-nums; }
+
+/* Selisih: naik = memburuk (merah), turun = membaik (hijau) */
+.sel-naik  { color: #b91c1c; font-weight: 700; }
+.sel-turun { color: #15803d; font-weight: 700; }
+.sel-nol   { color: #94a3b8; }
+
+/* Lencana status */
+.status {
+  display: inline-block; padding: 0 8px; border-radius: 999px;
+  font-size: 11px; font-weight: 700; line-height: 18px; white-space: nowrap;
+  border: 1px solid #cbd5e1; background: #f8fafc; color: #475569;
+}
+.status.memburuk { border-color: #fca5a5; background: #fef2f2; color: #b91c1c; }
+.status.membaik  { border-color: #86efac; background: #f0fdf4; color: #15803d; }
+.status.baru     { border-color: #c4b5fd; background: #f5f3ff; color: #5b21b6; }
+
+.pesan.peringatan { background: #fffbeb; border-color: #fde68a; color: #92400e; }
