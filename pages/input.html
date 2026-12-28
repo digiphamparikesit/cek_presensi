@@ -6,19 +6,25 @@
   <title>Input Data Kehadiran</title>
   <link rel="stylesheet" href="../assets/css/input.css">
 </head>
-<body>
+<body hidden>
 
   <nav class="menu-utama" aria-label="Menu utama">
     <span class="merek">Analisa Kehadiran</span>
     <a href="dashboard.html">Dashboard</a>
+    <a href="temuan.html">Temuan</a>
     <a href="perbandingan.html">Perbandingan</a>
+    <a href="tren.html">Tren</a>
+    <a href="kelengkapan.html">Kelengkapan</a>
+    <a href="rekap.html">Rekap</a>
+    <a href="upload.html">Upload file</a>
     <a href="input.html" aria-current="page">Input data</a>
+    <a href="master.html">Master staff</a>
   </nav>
 
   <header class="topbar">
     <div>
       <h1>Input data kehadiran</h1>
-      <p class="sub">Tempel isi Excel PRAKTIS dan PRESENSI, periksa, lalu simpan.</p>
+      <p class="sub">Tempel isi Excel PRAKTIS dan/atau PRESENSI, periksa, lalu simpan.</p>
     </div>
     <a class="btn btn-ghost" href="perbandingan.html">Buka perbandingan</a>
   </header>
@@ -35,12 +41,18 @@
         (baris judul ikut tersalin). Klik kotak di bawah, lalu tekan <kbd>Ctrl</kbd>+<kbd>V</kbd>.
         PRESENSI harus sudah berisi NIP.
       </p>
+      <p class="petunjuk">
+        <strong>PRAKTIS dan PRESENSI tidak harus ditempel bersamaan.</strong> Isi salah satu atau keduanya;
+        kotak yang dikosongkan tidak mengubah data sumber itu di database. PRAKTIS hanya berisi pegawai ASN,
+        sedangkan PRESENSI berisi semua pegawai (ASN dan non-ASN). Pegawai dikenali dari NIP: ASN berupa
+        angka, non-ASN diawali huruf T atau B.
+      </p>
 
       <div class="dua-kolom">
         <div class="kotak">
-          <label for="txtPraktis">PRAKTIS_gabungan.xlsx</label>
+          <label for="txtPraktis">PRAKTIS_gabungan.xlsx (hanya ASN)</label>
           <textarea id="txtPraktis" spellcheck="false" wrap="off"
-                    placeholder="Tempel isi PRAKTIS di sini"></textarea>
+                    placeholder="Tempel isi PRAKTIS di sini (boleh dikosongkan)"></textarea>
           <div class="kotak-info">
             <span id="cntPraktis">Belum ada data</span>
             <button type="button" class="link-btn" id="btnKosongPraktis">Kosongkan</button>
@@ -48,9 +60,9 @@
         </div>
 
         <div class="kotak">
-          <label for="txtPresensi">PRESENSI_gabungan.xlsx</label>
+          <label for="txtPresensi">PRESENSI_gabungan.xlsx (semua pegawai)</label>
           <textarea id="txtPresensi" spellcheck="false" wrap="off"
-                    placeholder="Tempel isi PRESENSI di sini"></textarea>
+                    placeholder="Tempel isi PRESENSI di sini (boleh dikosongkan)"></textarea>
           <div class="kotak-info">
             <span id="cntPresensi">Belum ada data</span>
             <button type="button" class="link-btn" id="btnKosongPresensi">Kosongkan</button>
@@ -61,6 +73,7 @@
       <label class="opsi">
         <input type="checkbox" id="chkNip">
         Isi NIP PRESENSI otomatis dari nama bila cocok persis dengan satu pegawai di PRAKTIS
+        (hanya berlaku bila PRAKTIS ikut ditempel; nama yang kembar tidak diisi)
       </label>
     </section>
 
@@ -75,8 +88,9 @@
     <section class="langkah">
       <h2><span class="no">3</span>Simpan</h2>
       <p class="petunjuk">
-        Data disimpan per bulan di database Supabase. Menempel bulan baru menambah data,
-        menempel bulan yang sama menimpa data bulan itu. Override manual admin tidak terhapus.
+        Data disimpan per bulan di database. Menempel bulan baru menambah data, menempel bulan yang
+        sama menimpa data sumber yang ditempel saja (PRAKTIS atau PRESENSI); sumber yang tidak
+        ditempel tidak diubah. Override manual dan koreksi jam tidak ikut terhapus.
       </p>
       <div class="aksi">
         <button type="button" class="btn btn-primary" id="btnSimpan" disabled>Simpan dan buka perbandingan</button>
